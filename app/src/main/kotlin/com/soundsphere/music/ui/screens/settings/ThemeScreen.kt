@@ -1,21 +1,16 @@
 package com.soundsphere.music.ui.screens.settings
 
+import android.content.Context
 import android.content.res.Configuration
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -26,9 +21,11 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,6 +38,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -54,12 +52,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,14 +64,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
@@ -82,24 +82,33 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.materialkolor.PaletteStyle
 import com.materialkolor.rememberDynamicColorScheme
+import com.soundsphere.music.LocalPlayerAwareWindowInsets
 import com.soundsphere.music.R
 import com.soundsphere.music.constants.DarkModeKey
 import com.soundsphere.music.constants.DynamicThemeKey
 import com.soundsphere.music.constants.PaletteMode
 import com.soundsphere.music.constants.PaletteModeKey
-import com.soundsphere.music.constants.ComboAccentColorKey
-import com.soundsphere.music.constants.WallpaperBackgroundKey
-import com.soundsphere.music.constants.WallpaperUriKey
 import com.soundsphere.music.constants.PureBlackKey
 import com.soundsphere.music.constants.PureBlackMiniPlayerKey
+import com.soundsphere.music.constants.SelectedThemeColorKey
 import com.soundsphere.music.constants.ThemeVariant
 import com.soundsphere.music.constants.ThemeVariantKey
-import com.soundsphere.music.ui.theme.extractThemeColor
-import com.soundsphere.music.constants.SelectedThemeColorKey
+import com.soundsphere.music.constants.WallpaperBackgroundKey
+import com.soundsphere.music.constants.WallpaperUriKey
 import com.soundsphere.music.ui.theme.DefaultThemeColor
+import com.soundsphere.music.ui.theme.EarthyDarkColorScheme
+import com.soundsphere.music.ui.theme.EarthyLightColorScheme
+import com.soundsphere.music.ui.theme.LegacyDefaultThemeColor
 import com.soundsphere.music.ui.theme.SoundsphereTheme
+import com.soundsphere.music.ui.theme.extractThemeColor
 import com.soundsphere.music.utils.rememberEnumPreference
 import com.soundsphere.music.utils.rememberPreference
+import com.soundsphere.music.utils.safeDataStoreEdit
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import timber.log.Timber
 
 data class ThemePalette(
     val nameRes: Int,
@@ -215,73 +224,75 @@ val ColorCombos = listOf(
 fun ThemeScreen(
     navController: NavController,
 ) {
-    val (darkMode, onDarkModeChange) = rememberEnumPreference(DarkModeKey, DarkMode.AUTO)
-    val (pureBlack, onPureBlackChangeRaw) = rememberPreference(PureBlackKey, defaultValue = false)
-    val (_, onPureBlackMiniPlayerChange) = rememberPreference(
-        PureBlackMiniPlayerKey,
-        defaultValue = false
-    )
-
-    val onPureBlackChange: (Boolean) -> Unit = { enabled ->
-        onPureBlackChangeRaw(enabled)
-        onPureBlackMiniPlayerChange(enabled)
-    }
-    val (selectedThemeColorInt, onSelectedThemeColorChange) = rememberPreference(
-        SelectedThemeColorKey,
-        DefaultThemeColor.toArgb()
-    )
-    val (_, onDynamicThemeChange) = rememberPreference(DynamicThemeKey, defaultValue = true)
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val (darkMode) = rememberEnumPreference(DarkModeKey, DarkMode.AUTO)
+    val (pureBlack) = rememberPreference(PureBlackKey, defaultValue = false)
+    val (storedThemeColor) = rememberPreference(SelectedThemeColorKey, DefaultThemeColor.toArgb())
+    val (followArtwork) = rememberPreference(DynamicThemeKey, defaultValue = true)
     val (paletteMode, onPaletteModeChange) = rememberEnumPreference(PaletteModeKey, PaletteMode.HAND_PICKED)
-    val (themeVariant, onThemeVariantChange) = rememberEnumPreference(ThemeVariantKey, com.soundsphere.music.constants.ThemeVariant.EARTHY)
-    val (comboAccentColorInt, onComboAccentColorChange) = rememberPreference(ComboAccentColorKey, 0)
+    val (themeVariant, onThemeVariantChange) = rememberEnumPreference(ThemeVariantKey, ThemeVariant.EARTHY)
     val (wallpaperUri, onWallpaperUriChange) = rememberPreference(WallpaperUriKey, "")
 
-    val selectedThemeColor = Color(selectedThemeColorInt)
+    // Old installs may still store the crimson default, which renders as Earthy.
+    val selectedThemeColor =
+        Color(storedThemeColor).let { if (it == LegacyDefaultThemeColor) DefaultThemeColor else it }
+
+    // Related keys are written in a single edit so the app never renders a
+    // half-applied theme (e.g. dark but not yet pure black).
+    val onModeChange: (DarkMode, Boolean) -> Unit = { mode, black ->
+        coroutineScope.launch {
+            context.safeDataStoreEdit {
+                it[DarkModeKey] = mode.name
+                it[PureBlackKey] = black
+                it[PureBlackMiniPlayerKey] = black
+            }
+        }
+    }
+    val onThemeColorChange: (Color, Boolean) -> Unit = { color, matchArtwork ->
+        coroutineScope.launch {
+            context.safeDataStoreEdit {
+                it[SelectedThemeColorKey] = color.toArgb()
+                it[DynamicThemeKey] = matchArtwork
+            }
+        }
+    }
+
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-    // Helper function to handle color selection with dynamic theme toggle
-    val handleColorSelection: (Color) -> Unit = { color ->
-        onSelectedThemeColorChange(color.toArgb())
-        // Enable dynamic theme only when selecting the default/dynamic color
-        // Disable it when selecting any other color
-        val isDynamicColor = color == DefaultThemeColor
-        onDynamicThemeChange(isDynamicColor)
-    }
+    // Clears the top app bar, navigation bar and mini player.
+    val contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues()
 
     if (isLandscape) {
         LandscapeThemeLayout(
-            innerPadding = PaddingValues(0.dp),
+            innerPadding = contentPadding,
             darkMode = darkMode,
-            onDarkModeChange = onDarkModeChange,
             pureBlack = pureBlack,
-            onPureBlackChange = onPureBlackChange,
+            onModeChange = onModeChange,
             selectedThemeColor = selectedThemeColor,
-            onSelectedThemeColorChange = handleColorSelection,
+            followArtwork = followArtwork,
+            onThemeColorChange = onThemeColorChange,
             paletteMode = paletteMode,
             onPaletteModeChange = onPaletteModeChange,
             themeVariant = themeVariant,
             onThemeVariantChange = onThemeVariantChange,
-            comboAccentColorInt = comboAccentColorInt,
-            onComboAccentColorChange = onComboAccentColorChange,
             wallpaperUri = wallpaperUri,
             onWallpaperUriChange = onWallpaperUriChange
         )
     } else {
         PortraitThemeLayout(
-            innerPadding = PaddingValues(0.dp),
+            innerPadding = contentPadding,
             darkMode = darkMode,
-            onDarkModeChange = onDarkModeChange,
             pureBlack = pureBlack,
-            onPureBlackChange = onPureBlackChange,
+            onModeChange = onModeChange,
             selectedThemeColor = selectedThemeColor,
-            onSelectedThemeColorChange = handleColorSelection,
+            followArtwork = followArtwork,
+            onThemeColorChange = onThemeColorChange,
             paletteMode = paletteMode,
             onPaletteModeChange = onPaletteModeChange,
             themeVariant = themeVariant,
             onThemeVariantChange = onThemeVariantChange,
-            comboAccentColorInt = comboAccentColorInt,
-            onComboAccentColorChange = onComboAccentColorChange,
             wallpaperUri = wallpaperUri,
             onWallpaperUriChange = onWallpaperUriChange
         )
@@ -304,27 +315,26 @@ fun ThemeScreen(
 fun PortraitThemeLayout(
     innerPadding: PaddingValues,
     darkMode: DarkMode,
-    onDarkModeChange: (DarkMode) -> Unit,
     pureBlack: Boolean,
-    onPureBlackChange: (Boolean) -> Unit,
+    onModeChange: (DarkMode, Boolean) -> Unit,
     selectedThemeColor: Color,
-    onSelectedThemeColorChange: (Color) -> Unit,
+    followArtwork: Boolean,
+    onThemeColorChange: (Color, Boolean) -> Unit,
     paletteMode: PaletteMode,
     onPaletteModeChange: (PaletteMode) -> Unit,
     themeVariant: ThemeVariant,
     onThemeVariantChange: (ThemeVariant) -> Unit,
-    comboAccentColorInt: Int,
-    onComboAccentColorChange: (Int) -> Unit,
     wallpaperUri: String,
     onWallpaperUriChange: (String) -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(innerPadding),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(modifier = Modifier.weight(1f))
+        Spacer(modifier = Modifier.height(16.dp))
 
         Box(
             modifier = Modifier
@@ -332,7 +342,7 @@ fun PortraitThemeLayout(
                 .height(240.dp),
             contentAlignment = Alignment.Center
         ) {
-            ThemeMockupPortrait(
+            ThemeMockup(
                 darkMode = darkMode,
                 pureBlack = pureBlack,
                 themeColor = selectedThemeColor,
@@ -340,26 +350,24 @@ fun PortraitThemeLayout(
             )
         }
 
-        Spacer(modifier = Modifier.weight(1f))
+        Spacer(modifier = Modifier.height(24.dp))
 
         ThemeControls(
             darkMode = darkMode,
-            onDarkModeChange = onDarkModeChange,
             pureBlack = pureBlack,
-            onPureBlackChange = onPureBlackChange,
+            onModeChange = onModeChange,
             selectedThemeColor = selectedThemeColor,
-            onSelectedThemeColorChange = onSelectedThemeColorChange,
+            followArtwork = followArtwork,
+            onThemeColorChange = onThemeColorChange,
             paletteMode = paletteMode,
             onPaletteModeChange = onPaletteModeChange,
             themeVariant = themeVariant,
             onThemeVariantChange = onThemeVariantChange,
-            comboAccentColorInt = comboAccentColorInt,
-            onComboAccentColorChange = onComboAccentColorChange,
             wallpaperUri = wallpaperUri,
             onWallpaperUriChange = onWallpaperUriChange
         )
 
-        Spacer(modifier = Modifier.height(120.dp))
+        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 
@@ -367,17 +375,15 @@ fun PortraitThemeLayout(
 fun LandscapeThemeLayout(
     innerPadding: PaddingValues,
     darkMode: DarkMode,
-    onDarkModeChange: (DarkMode) -> Unit,
     pureBlack: Boolean,
-    onPureBlackChange: (Boolean) -> Unit,
+    onModeChange: (DarkMode, Boolean) -> Unit,
     selectedThemeColor: Color,
-    onSelectedThemeColorChange: (Color) -> Unit,
+    followArtwork: Boolean,
+    onThemeColorChange: (Color, Boolean) -> Unit,
     paletteMode: PaletteMode,
     onPaletteModeChange: (PaletteMode) -> Unit,
     themeVariant: ThemeVariant,
     onThemeVariantChange: (ThemeVariant) -> Unit,
-    comboAccentColorInt: Int,
-    onComboAccentColorChange: (Int) -> Unit,
     wallpaperUri: String,
     onWallpaperUriChange: (String) -> Unit
 ) {
@@ -396,8 +402,9 @@ fun LandscapeThemeLayout(
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(0.8f)
-                    .heightIn(max = 300.dp),
+                    .heightIn(max = 240.dp)
+                    .fillMaxHeight()
+                    .aspectRatio(0.5f, matchHeightConstraintsFirst = true),
                 contentAlignment = Alignment.Center
             ) {
                 ThemeMockup(
@@ -418,22 +425,20 @@ fun LandscapeThemeLayout(
         ) {
             ThemeControls(
                 darkMode = darkMode,
-                onDarkModeChange = onDarkModeChange,
                 pureBlack = pureBlack,
-                onPureBlackChange = onPureBlackChange,
+                onModeChange = onModeChange,
                 selectedThemeColor = selectedThemeColor,
-                onSelectedThemeColorChange = onSelectedThemeColorChange,
+                followArtwork = followArtwork,
+                onThemeColorChange = onThemeColorChange,
                 paletteMode = paletteMode,
                 onPaletteModeChange = onPaletteModeChange,
                 themeVariant = themeVariant,
                 onThemeVariantChange = onThemeVariantChange,
-                comboAccentColorInt = comboAccentColorInt,
-                onComboAccentColorChange = onComboAccentColorChange,
                 wallpaperUri = wallpaperUri,
                 onWallpaperUriChange = onWallpaperUriChange
             )
 
-            Spacer(modifier = Modifier.height(80.dp))
+            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }
@@ -441,17 +446,15 @@ fun LandscapeThemeLayout(
 @Composable
 fun ThemeControls(
     darkMode: DarkMode,
-    onDarkModeChange: (DarkMode) -> Unit,
     pureBlack: Boolean,
-    onPureBlackChange: (Boolean) -> Unit,
+    onModeChange: (DarkMode, Boolean) -> Unit,
     selectedThemeColor: Color,
-    onSelectedThemeColorChange: (Color) -> Unit,
+    followArtwork: Boolean,
+    onThemeColorChange: (Color, Boolean) -> Unit,
     paletteMode: PaletteMode,
     onPaletteModeChange: (PaletteMode) -> Unit,
     themeVariant: ThemeVariant,
     onThemeVariantChange: (ThemeVariant) -> Unit,
-    comboAccentColorInt: Int,
-    onComboAccentColorChange: (Int) -> Unit,
     wallpaperUri: String,
     onWallpaperUriChange: (String) -> Unit
 ) {
@@ -505,156 +508,71 @@ fun ThemeControls(
                 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Top
                 ) {
-                    // System mode (AUTO)
-                    ModeCircle(
-                        darkMode = darkMode,
-                        pureBlack = pureBlack,
-                        targetMode = DarkMode.AUTO,
-                        targetPureBlack = pureBlack,
-                        onClick = {
-                            onDarkModeChange(DarkMode.AUTO)
-                        },
-                        showIcon = true
+                    ModeOption(
+                        label = stringResource(R.string.cd_system_mode),
+                        isSelected = darkMode == DarkMode.AUTO,
+                        isDark = isSystemInDarkTheme(),
+                        isPureBlack = false,
+                        showSystemIcon = true,
+                        // Keeps the pure black choice for when the system is dark.
+                        onClick = { onModeChange(DarkMode.AUTO, pureBlack) },
+                        modifier = Modifier.weight(1f),
                     )
-                    
-                    // Vertical divider to separate System from manual modes
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .height(32.dp)
-                            .background(MaterialTheme.colorScheme.outlineVariant)
+                    ModeOption(
+                        label = stringResource(R.string.cd_light_mode),
+                        isSelected = darkMode == DarkMode.OFF,
+                        isDark = false,
+                        isPureBlack = false,
+                        onClick = { onModeChange(DarkMode.OFF, false) },
+                        modifier = Modifier.weight(1f),
                     )
-                    
-                    // Manual modes (Light, Dark, Pure Black)
-                    ModeCircle(
-                        darkMode = darkMode,
-                        pureBlack = pureBlack,
-                        targetMode = DarkMode.OFF,
-                        targetPureBlack = false,
-                        onClick = {
-                            onDarkModeChange(DarkMode.OFF)
-                            onPureBlackChange(false)
-                        },
-                        showIcon = false
+                    ModeOption(
+                        label = stringResource(R.string.cd_dark_mode),
+                        isSelected = darkMode == DarkMode.ON && !pureBlack,
+                        isDark = true,
+                        isPureBlack = false,
+                        onClick = { onModeChange(DarkMode.ON, false) },
+                        modifier = Modifier.weight(1f),
                     )
-                    
-                    ModeCircle(
-                        darkMode = darkMode,
-                        pureBlack = pureBlack,
-                        targetMode = DarkMode.ON,
-                        targetPureBlack = false,
-                        onClick = {
-                            onDarkModeChange(DarkMode.ON)
-                            onPureBlackChange(false)
-                        },
-                        showIcon = false
-                    )
-                    
-                    ModeCircle(
-                        darkMode = darkMode,
-                        pureBlack = pureBlack,
-                        targetMode = DarkMode.ON,
-                        targetPureBlack = true,
-                        onClick = {
-                            onDarkModeChange(DarkMode.ON)
-                            onPureBlackChange(true)
-                        },
-                        showIcon = false
+                    ModeOption(
+                        label = stringResource(R.string.pure_black),
+                        isSelected = darkMode == DarkMode.ON && pureBlack,
+                        isDark = true,
+                        isPureBlack = true,
+                        onClick = { onModeChange(DarkMode.ON, true) },
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
+                Text(
+                    text = stringResource(R.string.color_palette),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = stringResource(R.string.color_palette),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    
-                    // 3-way mode switch
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainer)
-                            .border(
-                                width = 1.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant,
-                                shape = RoundedCornerShape(20.dp)
-                            )
-                    ) {
-                        // Hand-picked chip
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(
-                                    if (paletteMode == PaletteMode.HAND_PICKED)
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    else Color.Transparent
-                                )
-                                .clickable { onPaletteModeChange(PaletteMode.HAND_PICKED) }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.palette_hand_picked),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (paletteMode == PaletteMode.HAND_PICKED)
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        
-                        // Combos chip
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(
-                                    if (paletteMode == PaletteMode.PRE_SELECTED_COMBOS)
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    else Color.Transparent
-                                )
-                                .clickable { onPaletteModeChange(PaletteMode.PRE_SELECTED_COMBOS) }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.palette_pre_selected),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (paletteMode == PaletteMode.PRE_SELECTED_COMBOS)
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        
-                        // Auto-generated chip
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(
-                                    if (paletteMode == PaletteMode.AUTO_GENERATED)
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    else Color.Transparent
-                                )
-                                .clickable { onPaletteModeChange(PaletteMode.AUTO_GENERATED) }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.palette_auto_generated),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (paletteMode == PaletteMode.AUTO_GENERATED)
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                    listOf(
+                        PaletteMode.HAND_PICKED to R.string.palette_hand_picked,
+                        PaletteMode.PRE_SELECTED_COMBOS to R.string.palette_pre_selected,
+                        PaletteMode.AUTO_GENERATED to R.string.palette_auto_generated,
+                    ).forEach { (mode, labelRes) ->
+                        ThemeVariantChip(
+                            label = stringResource(labelRes),
+                            isSelected = paletteMode == mode,
+                            onClick = { onPaletteModeChange(mode) }
+                        )
                     }
                 }
-                
+
                 when (paletteMode) {
                     PaletteMode.HAND_PICKED -> {
                         LazyRow(
@@ -664,9 +582,9 @@ fun ThemeControls(
                             items(PaletteColors) { palette ->
                                 val isDynamicPalette = palette.seedColor == Color.Transparent
                                 val isSelected = if (isDynamicPalette) {
-                                    selectedThemeColor == DefaultThemeColor
+                                    selectedThemeColor == DefaultThemeColor && followArtwork
                                 } else {
-                                    selectedThemeColor == palette.seedColor
+                                    selectedThemeColor == palette.seedColor && !followArtwork
                                 }
                                 
                                 PaletteItem(
@@ -674,7 +592,7 @@ fun ThemeControls(
                                     isSelected = isSelected,
                                     onClick = { 
                                         val colorToSave = if (isDynamicPalette) DefaultThemeColor else palette.seedColor
-                                        onSelectedThemeColorChange(colorToSave) 
+                                        onThemeColorChange(colorToSave, isDynamicPalette)
                                     }
                                 )
                             }
@@ -691,8 +609,7 @@ fun ThemeControls(
                                     combo = combo,
                                     isSelected = selectedThemeColor == combo.primary,
                                     onClick = { 
-                                        onSelectedThemeColorChange(combo.primary)
-                                        onComboAccentColorChange(combo.accent.toArgb())
+                                        onThemeColorChange(combo.primary, false)
                                     }
                                 )
                             }
@@ -702,34 +619,25 @@ fun ThemeControls(
                     PaletteMode.AUTO_GENERATED -> {
                         // Wallpaper picker button + description
                         val context = LocalContext.current
+                        val coroutineScope = rememberCoroutineScope()
                         val currentWallpaperUri = wallpaperUri
                         
                         val wallpaperLauncher = rememberLauncherForActivityResult(
                             contract = ActivityResultContracts.GetContent()
                         ) { uri: Uri? ->
                             uri?.let {
-                                // Copy the picked image into app-private storage so the
-                                // stored reference outlives the picker's temporary URI
-                                // grant (content:// URIs become unreadable after the
-                                // process is killed). Persist the file:// path instead.
-                                val persistedPath = copyWallpaperToInternalStorage(context, it)
-                                if (persistedPath != null) {
-                                    onWallpaperUriChange(persistedPath)
-                                }
-
-                                // Extract color from image
-                                try {
-                                    val inputStream = context.contentResolver.openInputStream(it)
-                                    val bitmap = BitmapFactory.decodeStream(inputStream)
-                                    inputStream?.close()
-                                    bitmap?.let { bmp ->
-                                        val color = bmp.extractThemeColor()
-                                        onSelectedThemeColorChange(color)
+                                coroutineScope.launch {
+                                    val wallpaper = withContext(Dispatchers.IO) { importWallpaper(context, it) }
+                                    if (wallpaper != null) {
+                                        onWallpaperUriChange(wallpaper.uri)
+                                        onThemeColorChange(wallpaper.themeColor, false)
+                                    } else {
+                                        Toast.makeText(context, R.string.wallpaper_load_failed, Toast.LENGTH_SHORT).show()
                                     }
-                                } catch (_: Exception) {}
+                                }
                             }
                         }
-                        
+
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             // Wallpaper preview + picker
                             Card(
@@ -824,133 +732,57 @@ fun ThemeControls(
 }
 
 @Composable
-fun ModeCircle(
-    darkMode: DarkMode,
-    pureBlack: Boolean,
-    targetMode: DarkMode,
-    targetPureBlack: Boolean,
-    showIcon: Boolean,
-    onClick: () -> Unit
+private fun ModeOption(
+    label: String,
+    isSelected: Boolean,
+    isDark: Boolean,
+    isPureBlack: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    showSystemIcon: Boolean = false,
 ) {
-    val context = LocalContext.current
-    val isSystemDark = isSystemInDarkTheme()
-    val isSelected = darkMode == targetMode && pureBlack == targetPureBlack
-    
-    val effectiveDark = when (targetMode) {
-        DarkMode.AUTO -> isSystemDark
-        DarkMode.ON -> true
-        DarkMode.OFF -> false
-    }
-    
-    // Use actual system colors for AUTO mode on Android 12+
-    val modeColorScheme = if (targetMode == DarkMode.AUTO && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        if (effectiveDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    } else {
-        rememberDynamicColorScheme(
-            seedColor = DefaultThemeColor,
-            isDark = effectiveDark,
-            style = PaletteStyle.TonalSpot
-        )
-    }
-    
-    val fillColor = when {
-        targetPureBlack -> Color.Black
-        effectiveDark -> modeColorScheme.surface
-        else -> modeColorScheme.surface
-    }
-    
-    // Animated border width
-    val borderWidth by animateDpAsState(
-        targetValue = if (isSelected) 3.dp else 0.dp,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "borderWidth"
-    )
-    
-    // Animated scale for the entire circle
-    val scale by animateFloatAsState(
-        targetValue = if (isSelected) 1.05f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "scale"
-    )
-    
-    val interactionSource = remember { MutableInteractionSource() }
-    
-    val contentDesc = when {
-        targetPureBlack -> stringResource(R.string.cd_pure_black_mode)
-        targetMode == DarkMode.OFF -> stringResource(R.string.cd_light_mode)
-        targetMode == DarkMode.ON -> stringResource(R.string.cd_dark_mode)
-        else -> stringResource(R.string.cd_system_mode)
-    }
-    
-    Box(
-        modifier = Modifier
-            .size(48.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(CircleShape)
-            .background(fillColor)
-            .then(
-                if (borderWidth > 0.dp) {
-                    Modifier.border(
-                        width = borderWidth,
-                        color = MaterialTheme.colorScheme.inversePrimary,
-                        shape = CircleShape
-                    )
-                } else {
-                    Modifier
-                }
-            )
-            .clickable(
-                interactionSource = interactionSource,
-                indication = ripple(),
-                onClick = onClick
-            )
-            .semantics {
-                contentDescription = contentDesc
-            },
-        contentAlignment = Alignment.Center
+    val swatch = if (isDark) EarthyDarkColorScheme else EarthyLightColorScheme
+    val borderColor =
+        if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+
+    Column(
+        modifier =
+            modifier
+                .clip(MaterialTheme.shapes.medium)
+                .selectable(selected = isSelected, role = Role.RadioButton, onClick = onClick)
+                .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        when {
-            showIcon -> {
+        Box(
+            modifier =
+                Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(if (isPureBlack) Color.Black else swatch.surface)
+                    .border(if (isSelected) 3.dp else 1.dp, borderColor, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (isSelected || showSystemIcon) {
                 Icon(
-                    painter = painterResource(R.drawable.sync),
+                    painter = painterResource(if (isSelected) R.drawable.check else R.drawable.sync),
                     contentDescription = null,
-                    tint = modeColorScheme.onSurface,
-                    modifier = Modifier.size(20.dp)
+                    tint = swatch.onSurface,
+                    modifier = Modifier.size(20.dp),
                 )
             }
-            isSelected -> {
-                AnimatedVisibility(
-                    visible = isSelected,
-                    enter = fadeIn(animationSpec = tween(300)) + scaleIn(
-                        initialScale = 0.3f,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMedium
-                        )
-                    ),
-                    exit = fadeOut(animationSpec = tween(150)) + scaleOut(
-                        targetScale = 0.3f,
-                        animationSpec = tween(150)
-                    )
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.check),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.inversePrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
         }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color =
+                if (isSelected) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -976,9 +808,11 @@ fun ThemeVariantChip(
                 else MaterialTheme.colorScheme.outlineVariant,
                 shape = MaterialTheme.shapes.medium
             )
-            .clickable(
+            .selectable(
+                selected = isSelected,
                 interactionSource = interactionSource,
                 indication = ripple(),
+                role = Role.RadioButton,
                 onClick = onClick
             )
             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -999,11 +833,12 @@ fun PaletteItem(
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
-    val isSystemDark = isSystemInDarkTheme()
-    
+    // Follow the app's mode, which can differ from the system's.
+    val isAppDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+
     val colorScheme = rememberDynamicColorScheme(
         seedColor = palette.seedColor,
-        isDark = isSystemDark,
+        isDark = isAppDark,
         style = PaletteStyle.TonalSpot
     )
     
@@ -1052,16 +887,18 @@ fun PaletteItem(
                 if (borderWidth > 0.dp) {
                     Modifier.border(
                         width = borderWidth,
-                        color = MaterialTheme.colorScheme.inversePrimary,
+                        color = MaterialTheme.colorScheme.primary,
                         shape = shape
                     )
                 } else {
                     Modifier
                 }
             )
-            .clickable(
+            .selectable(
+                selected = isSelected,
                 interactionSource = interactionSource,
                 indication = ripple(),
+                role = Role.RadioButton,
                 onClick = onClick
             )
             .semantics {
@@ -1089,7 +926,7 @@ fun PaletteItem(
                 val height = size.height
                 
                 drawRect(
-                    color = colorScheme.onPrimary,
+                    color = palette.seedColor,
                     topLeft = Offset(0f, 0f),
                     size = Size(width, height / 2)
                 )
@@ -1161,16 +998,18 @@ fun ComboItem(
                 if (borderWidth > 0.dp) {
                     Modifier.border(
                         width = borderWidth,
-                        color = MaterialTheme.colorScheme.inversePrimary,
+                        color = MaterialTheme.colorScheme.primary,
                         shape = shape
                     )
                 } else {
                     Modifier
                 }
             )
-            .clickable(
+            .selectable(
+                selected = isSelected,
                 interactionSource = interactionSource,
                 indication = ripple(),
+                role = Role.RadioButton,
                 onClick = onClick
             )
             .semantics {
@@ -1200,116 +1039,6 @@ fun ComboItem(
 
 @Composable
 fun ThemeMockup(
-    darkMode: DarkMode,
-    pureBlack: Boolean,
-    themeColor: Color,
-    themeVariant: ThemeVariant = ThemeVariant.EARTHY,
-) {
-    val isSystemDark = isSystemInDarkTheme()
-    val useDark = when (darkMode) {
-        DarkMode.AUTO -> isSystemDark
-        DarkMode.ON -> true
-        DarkMode.OFF -> false
-    }
-
-    SoundsphereTheme(
-        darkTheme = useDark,
-        pureBlack = pureBlack,
-        themeColor = themeColor,
-        themeVariant = themeVariant,
-    ) {
-        Card(
-            modifier = Modifier
-                .fillMaxSize()
-                .aspectRatio(9f / 18f),
-            shape = MaterialTheme.shapes.large,
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
-            ),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-        ) {
-            Column(
-                modifier = Modifier.fillMaxSize()
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(40.dp)
-                        .background(MaterialTheme.colorScheme.surfaceContainer)
-                        .padding(10.dp),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(18.dp)
-                                .background(MaterialTheme.colorScheme.primary, CircleShape)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(18.dp)
-                                .background(MaterialTheme.colorScheme.secondary, CircleShape)
-                        )
-                    }
-                }
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(32.dp)
-                            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(6.dp))
-                    )
-                    
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(40.dp)
-                                .background(MaterialTheme.colorScheme.secondary, RoundedCornerShape(6.dp))
-                        )
-                        
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(40.dp)
-                                .background(MaterialTheme.colorScheme.tertiary, RoundedCornerShape(6.dp))
-                        )
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(10.dp),
-                    contentAlignment = Alignment.BottomEnd
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun ThemeMockupPortrait(
     darkMode: DarkMode,
     pureBlack: Boolean,
     themeColor: Color,
@@ -1423,27 +1152,45 @@ fun ThemeMockupPortrait(
     }
 }
 
+private class ImportedWallpaper(
+    val uri: String,
+    val themeColor: Color,
+)
+
+/** Longest side, in pixels, used when sampling a wallpaper for its theme color. */
+private const val WALLPAPER_SAMPLE_SIZE = 256
+
 /**
- * Copies the picked wallpaper into app-private storage so the persisted
- * reference survives the picker's temporary content URI grant (which expires
- * once the app process is killed). The file gets a unique, timestamped name
- * and any previously copied wallpapers are deleted, so a new pick produces a
- * new stored URI — which also forces Coil to re-decode instead of serving the
- * old bitmap from its cache (the cache key is the URI string). Returns the
- * new file:// path, or null.
+ * Copies the picked image into app-private storage, because the picker's URI
+ * grant expires with the process, and extracts its theme color.
+ *
+ * Each pick gets a new file name so Coil, which caches by URI, never shows the
+ * previous image. Older copies are removed only once the new one has decoded, so
+ * a failed pick keeps the current wallpaper. Does blocking I/O.
  */
-private fun copyWallpaperToInternalStorage(
-    context: android.content.Context,
+private fun importWallpaper(
+    context: Context,
     uri: Uri,
-): String? = runCatching {
-    // Remove any previously copied wallpapers so app storage doesn't accumulate picks
-    context.filesDir.listFiles()
-        ?.filter { it.name.startsWith("wallpaper_") }
-        ?.forEach { it.delete() }
-    val inputStream = context.contentResolver.openInputStream(uri) ?: return null
-    val outputFile = java.io.File(context.filesDir, "wallpaper_${System.currentTimeMillis()}.jpg")
-    inputStream.use { input ->
-        outputFile.outputStream().use { output -> input.copyTo(output) }
-    }
-    Uri.fromFile(outputFile).toString()
-}.getOrNull()
+): ImportedWallpaper? {
+    val target = File(context.filesDir, "wallpaper_${System.currentTimeMillis()}.jpg")
+    return runCatching {
+        checkNotNull(context.contentResolver.openInputStream(uri)).use { input ->
+            target.outputStream().use { output -> input.copyTo(output) }
+        }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(target.path, bounds)
+        val options =
+            BitmapFactory.Options().apply {
+                inSampleSize = (maxOf(bounds.outWidth, bounds.outHeight) / WALLPAPER_SAMPLE_SIZE).coerceAtLeast(1)
+            }
+        val bitmap = checkNotNull(BitmapFactory.decodeFile(target.path, options))
+        val themeColor = bitmap.extractThemeColor()
+        context.filesDir
+            .listFiles { file -> file.name.startsWith("wallpaper_") && file != target }
+            ?.forEach { it.delete() }
+        ImportedWallpaper(Uri.fromFile(target).toString(), themeColor)
+    }.onFailure {
+        Timber.w(it, "Could not import wallpaper")
+        target.delete()
+    }.getOrNull()
+}

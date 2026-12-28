@@ -9,6 +9,18 @@ recorded here before the task is marked done — a short, concrete bullet
 with the area, what changed, and push status (`pushed` / `local`).
 Newest date block goes on top.
 
+### 2026-12-28 — Full project audit (local, NOT pushed)
+- `docs(audit): backend, app, UI and feature review` (local) — findings and a staged fix plan written to `IMPROVEMENT_AUDIT.md` in the private `soundsphere-backend` repo.
+- `fix(backend): Stage 1 hardening` (local, `soundsphere-backend`) — internal docs need `DOCS_PASSWORD`, stricter input checks, sessions end on password reset, account limits enforced on every route, dependencies upgraded, 15 regression tests in `tests/`.
+- `chore(premium): switched off` (local) — backend `PREMIUM_ENABLED` defaults to false (everyone free tier, Paystack routes not mounted). App: Smart Shuffle no longer needs premium while `PAYMENTS_ENABLED` is false.
+- `fix(theme): theme page layout` (local) — page scrolls below the top bar, modes have labels, palette tabs wrap, landscape preview fits.
+- `fix(theme): theme switching` (local) — "Earthy" and "Match song artwork" are separate choices, combos use their second color, related settings save together, wallpaper import runs off the main thread. Removed the unused `comboAccentColor` preference.
+- `fix(theme): readable colors` (local) — lighter Earthy dark `primary`, sign-in button uses `onPrimary`, wallpaper scrim follows light/dark, status bar icons no longer stay dark after starting in dark mode.
+- `fix(ui): announcement sheet` (local) — closing one announcement no longer leaves an invisible sheet blocking the app when more are unread.
+- `fix(shortcuts): Search and Library` (local) — launcher shortcuts opened the wrong tabs.
+- `fix(backup): exclude login data` (local) — saved login stays out of backups and transfers; the settings store stays out of cloud backups.
+- `docs: remove user data` (local) — user emails and IPs removed from `KNOWN_ISSUES.md` and the HTML docs.
+
 ### 2026-10-24 — Listen Together protocol ownership, suggestion feedback, paywall switch
 - `verify(ci): app batch compiles clean` (green) — `Build APKs` run `40100021455` passed for release (foss/gms) and debug (foss/gms); `Quick Test Build` `40100021438` passed. This is the first real compile of the session's app work, so the suggestion notifications, `PAYMENTS_ENABLED` gating, and the vendored proto are verified building.
 - `fix(app): unblock compilation` (pushed `ed56b509`) — `PreferenceKeys.kt:199` had a stray `)` on `StreamSourceIOSKey`, and `BackendEndpoint.fallback()` was called by the `AuthService`/`SyncService` retry paths but never defined; added it (returns `API_FALLBACK_BASE_URL`). Both errors predate this batch and were failing the GitHub APK build.
@@ -743,7 +755,7 @@ team at release time) — this file is the source they fold from.
   threads; zero added request latency). New `GET /admin/activity` resolves
   emails. **Admin dashboard got a "Live" tab**: 5-second polling feed with
   colored event badges, relative times and a pulsing LIVE indicator.
-  Verified on prod with a real user (`marthasmith89977` — `last_active`
+  Verified on prod with a real user (`[test user]` — `last_active`
   jumped from Aug 13 to the moment she used the app).
 - **Admin account**: `hirohudson107@gmail.com` is verified + `admin` role,
   password set; login returns admin JWT. Dashboard: https://api.soundsphere.name.ng/admin

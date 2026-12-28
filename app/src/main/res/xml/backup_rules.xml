@@ -9,4 +9,15 @@
     <exclude
         domain="database"
         path="exoplayer_internal.db" />
+    <!-- Encrypted with a key that never leaves the device, so it can't be read after a restore. -->
+    <exclude
+        domain="sharedpref"
+        path="soundsphere_auth.xml" />
+    <exclude
+        domain="sharedpref"
+        path="soundsphere_auth_fallback.xml" />
+    <!-- Settings also hold the YouTube login cookie; keep it out of cloud backups. -->
+    <exclude
+        domain="file"
+        path="datastore" />
 </full-backup-content>

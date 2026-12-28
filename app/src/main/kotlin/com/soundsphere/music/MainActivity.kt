@@ -881,7 +881,7 @@ class MainActivity : ComponentActivity() {
                         .fillMaxSize()
                         .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.surface),
             ) {
-                // Whole-app wallpaper background with a subtle dark scrim so
+                // Whole-app wallpaper background with a scrim in the theme's surface color so
                 // foreground content stays readable on top of the picture.
                 if (wallpaperBackground && wallpaperUri.isNotBlank() && !pureBlack) {
                     AsyncImage(
@@ -894,7 +894,7 @@ class MainActivity : ComponentActivity() {
                         modifier =
                             Modifier
                                 .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.35f)),
+                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)),
                     )
                 }
                 val density = LocalDensity.current
@@ -988,10 +988,17 @@ class MainActivity : ComponentActivity() {
                 val tabOpenedFromShortcut =
                     remember {
                         when (intent?.action) {
-                            ACTION_SEARCH -> NavigationTab.LIBRARY
-                            ACTION_LIBRARY -> NavigationTab.SEARCH
+                            ACTION_SEARCH -> NavigationTab.SEARCH
+                            ACTION_LIBRARY -> NavigationTab.LIBRARY
                             else -> null
                         }
+                    }
+
+                val homeRoute =
+                    when (tabOpenedFromShortcut ?: defaultOpenTab) {
+                        NavigationTab.HOME -> Screens.Home.route
+                        NavigationTab.LIBRARY -> Screens.Library.route
+                        NavigationTab.SEARCH -> Screens.Search.route
                     }
 
                 val authGateRoutes = listOf(Screens.Splash.route, Screens.Auth.route)
@@ -1006,12 +1013,6 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(authChecked, isLoggedIn) {
                     if (!authChecked) return@LaunchedEffect
                     val currentRoute = navController.currentDestination?.route
-                    val homeRoute =
-                        when (tabOpenedFromShortcut ?: defaultOpenTab) {
-                            NavigationTab.HOME -> Screens.Home.route
-                            NavigationTab.LIBRARY -> Screens.Library.route
-                            else -> Screens.Home.route
-                        }
                     if (isLoggedIn) {
                         // Arm the native-splash hold deadline once, so the splash is
                         // released even if Home's initial load never runs.
@@ -1375,6 +1376,10 @@ class MainActivity : ComponentActivity() {
                         AnnouncementSheet(
                             message = currentAnnouncement,
                             onDismiss = {
+                                // One announcement per launch. Marking this one seen makes the
+                                // next one current, and it would inherit the already hidden sheet,
+                                // leaving an invisible window that swallows all input.
+                                showAnnouncementSheet = false
                                 setSeenAnnouncementIds(
                                     (seenAnnouncementIdSet + currentAnnouncement.id).joinToString(","),
                                 )
@@ -1759,12 +1764,7 @@ class MainActivity : ComponentActivity() {
                                         when {
                                             !authChecked -> Screens.Splash.route
                                             !isLoggedIn -> Screens.Auth.route
-                                            else ->
-                                                when (tabOpenedFromShortcut ?: defaultOpenTab) {
-                                                    NavigationTab.HOME -> Screens.Home
-                                                    NavigationTab.LIBRARY -> Screens.Library
-                                                    else -> Screens.Home
-                                                }.route
+                                            else -> homeRoute
                                         },
                                     enterTransition = {
                                         val currentRouteIndex = routeIndexMap[targetState.destination.route] ?: -1

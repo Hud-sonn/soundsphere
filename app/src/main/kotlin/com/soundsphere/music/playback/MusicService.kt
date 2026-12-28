@@ -101,6 +101,7 @@ import com.soundsphere.music.R
 import com.soundsphere.music.constants.AddToPlaylistPosition
 import com.soundsphere.music.constants.AddToPlaylistPositionKey
 import com.soundsphere.music.constants.AndroidAutoTargetPlaylistKey
+import com.soundsphere.music.data.PAYMENTS_ENABLED
 import com.soundsphere.music.data.SyncRepository
 import com.soundsphere.music.constants.AudioNormalizationKey
 import com.soundsphere.music.constants.AudioOffload
@@ -2734,7 +2735,7 @@ class MusicService :
         scope.launch(SilentHandler) {
             // Smart Shuffle is a premium feature: free users get uniform shuffle
             // even if the (hidden) preference flag is on.
-            val smartEnabled = dataStore.get(SmartShuffleKey, true) && syncRepository.isPremium.value
+            val smartEnabled = dataStore.get(SmartShuffleKey, true) && (!PAYMENTS_ENABLED || syncRepository.isPremium.value)
 
             suspend fun weightForMediaId(mediaId: String): Double =
                 withContext(Dispatchers.IO) {

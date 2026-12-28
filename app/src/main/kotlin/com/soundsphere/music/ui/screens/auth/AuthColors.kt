@@ -17,6 +17,7 @@ data class AuthColors(
     val primaryText: Color,
     val secondaryText: Color,
     val accent: Color,
+    val onAccent: Color,
     val outline: Color,
 )
 
@@ -27,5 +28,6 @@ fun rememberEarthyAuthColors() = AuthColors(
     primaryText = MaterialTheme.colorScheme.onBackground,
     secondaryText = MaterialTheme.colorScheme.onSurfaceVariant,
     accent = MaterialTheme.colorScheme.primary,
+    onAccent = MaterialTheme.colorScheme.onPrimary,
     outline = MaterialTheme.colorScheme.outline,
 )

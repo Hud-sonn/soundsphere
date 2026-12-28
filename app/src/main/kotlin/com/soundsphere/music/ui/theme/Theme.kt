@@ -28,6 +28,7 @@ import com.materialkolor.rememberDynamicColorScheme
 import com.materialkolor.score.Score
 import com.soundsphere.music.constants.ThumbnailCornerRadius
 import com.soundsphere.music.constants.ThemeVariant
+import com.soundsphere.music.ui.screens.settings.ColorCombos
 
 // The auth-screen accent (warm earthy brown). Doubles as the sentinel that
 // selects the fixed Earthy palettes instead of dynamic colors.
@@ -40,10 +41,11 @@ val LegacyDefaultThemeColor = Color(0xFFED5564)
 
 // Earthy Tones design system (dark) — from stitch_earthy_tones_ui_redesign
 val EarthyDarkColorScheme = ColorScheme(
-    primary = Color(0xFF5E503F),
-    onPrimary = Color(0xFFEAE0D5),
+    // Light tone: primary is used for text and icons, so it must stand out on dark surfaces.
+    primary = Color(0xFFD9C9B6),
+    onPrimary = Color(0xFF3A2F22),
     primaryContainer = Color(0xFFEAE0D5),
-    onPrimaryContainer = Color(0xFF6A635A),
+    onPrimaryContainer = Color(0xFF4C463E),
     inversePrimary = Color(0xFF645D55),
     secondary = Color(0xFFDDC2A4),
     onSecondary = Color(0xFF3E2D18),
@@ -175,6 +177,13 @@ fun thumbnailCornerRadius(): androidx.compose.ui.unit.Dp {
     return if (rounded) 12.dp else ThumbnailCornerRadius
 }
 
+/**
+ * The second color of a combo, or null for single-color themes. Combos have
+ * unique primaries, so the stored theme color alone identifies them.
+ */
+private fun comboAccentFor(themeColor: Color): Color? =
+    ColorCombos.firstOrNull { it.primary == themeColor }?.accent
+
 @Composable
 fun SoundsphereTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -200,6 +209,7 @@ fun SoundsphereTheme(
         // and ignore the seed, which made palette changes appear to do nothing.
         rememberDynamicColorScheme(
             seedColor = themeColor, // themeColor is guaranteed non-default here
+            secondary = comboAccentFor(themeColor),
             isDark = darkTheme,
             specVersion = ColorSpec.SpecVersion.SPEC_2025,
             style = PaletteStyle.TonalSpot // Keep existing style

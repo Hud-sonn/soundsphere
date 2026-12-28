@@ -46,7 +46,6 @@ enum class ThemeVariant(val value: String) {
     LIQUID_GLASS("liquid_glass"),
 }
 
-val ComboAccentColorKey = intPreferencesKey("comboAccentColor")
 val WallpaperUriKey = stringPreferencesKey("wallpaperUri")
 val WallpaperBackgroundKey = booleanPreferencesKey("wallpaperBackground")
 

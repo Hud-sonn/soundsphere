@@ -169,14 +169,14 @@ fun AuthPillButton(
     ) {
         if (isLoading) {
             androidx.compose.material3.CircularProgressIndicator(
-                color = c.primaryText,
+                color = c.onAccent,
                 strokeWidth = 2.dp,
                 modifier = Modifier.size(20.dp),
             )
         } else {
             Text(
                 text = label,
-                color = c.primaryText,
+                color = c.onAccent,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 letterSpacing = 1.5.sp,

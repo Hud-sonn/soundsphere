@@ -61,18 +61,18 @@ anonymous client (VISIONOS) as the primary metadata/stream client when logged in
 
 ## 1. Account sync: playlists not pulled on debug device (open)
 
-**Reported by user:** signed in as `marthasmith89977` on the debug build and the
+**Reported by user:** signed in as `[test user]` on the debug build and the
 playlist pull returned nothing, even though that account has playlists (verified in
 Supabase: "nf vibe" 22 tracks, "nf home" 16, "Nf best songs" 11, "Hiro" 3).
 
 **Evidence from Render logs (2026-08-13):**
-- The debug device (102.91.104.215) never successfully logged in as Martha. Its only
+- The debug device ([IP removed]) never successfully logged in as that user. Its only
   session was: `POST /auth/login` 401 (wrong password) → `POST /auth/register` 201 for a
-  brand-new account `ephraimibrahim608@gmail.com` → verify → pulls (`/user/liked`,
+  brand-new account `[user email removed]` → verify → pulls (`/user/liked`,
   `/user/playlists`, `/user/history`, `/user/follows` all 200, all empty because that
-  fresh account has zero playlists server-side). So "login as Martha → nothing pulled"
+  fresh account has zero playlists server-side). So "login as that user → nothing pulled"
   was actually "login into a different, empty account".
-- The production device (105.113.78.124) pushed tracks/playlists all day but was never
+- The production device ([IP removed]) pushed tracks/playlists all day but was never
   observed issuing any `GET /user/*` pull requests in the queried windows — it has been
   running with a persistent token, and **pulls only fire at login time**, not at app
   start (see `AuthViewModel.handleTokenResult` → `SyncRepository.onLoggedIn`).
@@ -143,12 +143,12 @@ endpoint, app-side hookup in `CrashHandler.kt`/`reportException`).
 
 ## 8. Rate-limit hammering on `POST /user/playlists/{id}/tracks` (open)
 
-**Evidence from Render logs (2026-08-14 07:17-07:28 UTC+):** IP `102.91.72.223`
+**Evidence from Render logs (2026-08-14 07:17-07:28 UTC+):** IP `[IP removed]`
 constantly hits `POST /user/playlists/0c1a7148-8fd7-475f-8c70-0236691ba588/tracks` and
 trips the slowapi write limit (`_WRITE_LIMIT = "120/hour"` in `user.py`), producing
 `429 Too Many Requests` every few seconds. Same IP also posts `/user/history` 200 OK.
 
-**Root cause chain:** that playlist ("alpha 1", owned by `boichoco43@gmail.com`) has
+**Root cause chain:** that playlist ("alpha 1", owned by `[user email removed]`) has
 **240 tracks** and was created 2026-08-14 05:57 UTC. `pushPlaylistSongs` adds songs one
 by one; with a 240-song playlist the first 120 additions consume the entire hourly
 write budget and the remaining 120 songs each get 429 + 3 retries
