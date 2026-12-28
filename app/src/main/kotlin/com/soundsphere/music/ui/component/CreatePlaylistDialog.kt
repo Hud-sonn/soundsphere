@@ -27,7 +27,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import com.soundsphere.music.LocalDatabase
 import com.soundsphere.music.LocalSyncRepository
 import com.soundsphere.music.LocalSyncUtils
 import com.soundsphere.music.R
@@ -36,7 +35,6 @@ import com.soundsphere.music.db.entities.PlaylistEntity
 import com.soundsphere.music.extensions.isSyncEnabled
 import com.soundsphere.music.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
@@ -48,7 +46,6 @@ fun CreatePlaylistDialog(
     allowSyncing: Boolean = true,
     onPlaylistCreated: ((String) -> Unit)? = null,
 ) {
-    val database = LocalDatabase.current
     val syncRepository = LocalSyncRepository.current
     val syncUtils = LocalSyncUtils.current
     val coroutineScope = rememberCoroutineScope()
@@ -81,9 +78,7 @@ fun CreatePlaylistDialog(
                         if (syncedPlaylist && !remoteCreated) {
                             Toast.makeText(context, playlistCreatedLocallyStr, Toast.LENGTH_LONG).show()
                         }
-                        coroutineScope.launch(Dispatchers.IO) {
-                            database.playlist(playlistId).first()?.playlist?.let { syncRepository.playlistCreated(it) }
-                        }
+                        syncRepository.playlistCreated(playlistId)
                         onPlaylistCreated?.invoke(playlistId)
                     }
                     onDismiss()
@@ -120,9 +115,7 @@ fun CreatePlaylistDialog(
                 if (syncedPlaylist && !remoteCreated) {
                     Toast.makeText(context, playlistCreatedLocallyStr, Toast.LENGTH_LONG).show()
                 }
-                coroutineScope.launch(Dispatchers.IO) {
-                    database.playlist(playlistId).first()?.playlist?.let { syncRepository.playlistCreated(it) }
-                }
+                syncRepository.playlistCreated(playlistId)
                 onPlaylistCreated?.invoke(playlistId)
             }
         },

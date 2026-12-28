@@ -86,7 +86,7 @@ object AuthService {
     private fun errorMessage(body: String?, code: Int): String {
         val detail =
             try {
-                JSONObject(body ?: "").optString("detail")
+                JSONObject(body ?: "").optStringOrNull("detail").orEmpty()
             } catch (e: Exception) {
                 null
             }
@@ -226,7 +226,7 @@ object AuthService {
                     if (response.code == 401) {
                         Result.failure(UnauthorizedException(message))
                     } else {
-                        Result.failure(Exception(message))
+                        Result.failure(BackendException(message, response.code))
                     }
                 }
             },
@@ -300,7 +300,7 @@ object AuthService {
                     if (response.code == 401) {
                         Result.failure(UnauthorizedException(message))
                     } else {
-                        Result.failure(Exception(message))
+                        Result.failure(BackendException(message, response.code))
                     }
                 }
             },
@@ -336,7 +336,7 @@ object AuthService {
                     if (response.code == 401) {
                         Result.failure(UnauthorizedException(message))
                     } else {
-                        Result.failure(Exception(message))
+                        Result.failure(BackendException(message, response.code))
                     }
                 }
             },
@@ -345,32 +345,32 @@ object AuthService {
     private fun parseUser(body: String?): AuthUser {
         val json = JSONObject(body ?: throw Exception("Empty response"))
         return AuthUser(
-            id = json.optString("id"),
-            email = json.optString("email"),
-            username = json.optString("username"),
-            avatarUrl = json.optString("avatar_url").ifBlank { null },
-            authProvider = json.optString("auth_provider"),
+            id = json.optStringOrNull("id").orEmpty(),
+            email = json.optStringOrNull("email").orEmpty(),
+            username = json.optStringOrNull("username").orEmpty(),
+            avatarUrl = json.optStringOrNull("avatar_url"),
+            authProvider = json.optStringOrNull("auth_provider").orEmpty(),
             isVerified = json.optBoolean("is_verified"),
-            role = json.optString("role", "user"),
-            createdAt = json.optString("created_at"),
+            role = json.optStringOrNull("role") ?: "user",
+            createdAt = json.optStringOrNull("created_at").orEmpty(),
         )
     }
 
     private fun parseToken(body: String?): AuthToken {
         val json = JSONObject(body ?: throw Exception("Empty response"))
-        val token = json.optString("token")
+        val token = json.optStringOrNull("token").orEmpty()
         val userJson = json.optJSONObject("user")
             ?: throw Exception("Invalid response")
         val user =
             AuthUser(
-                id = userJson.optString("id"),
-                email = userJson.optString("email"),
-                username = userJson.optString("username"),
-                avatarUrl = userJson.optString("avatar_url").ifBlank { null },
-                authProvider = userJson.optString("auth_provider"),
+                id = userJson.optStringOrNull("id").orEmpty(),
+                email = userJson.optStringOrNull("email").orEmpty(),
+                username = userJson.optStringOrNull("username").orEmpty(),
+                avatarUrl = userJson.optStringOrNull("avatar_url"),
+                authProvider = userJson.optStringOrNull("auth_provider").orEmpty(),
                 isVerified = userJson.optBoolean("is_verified"),
-                role = userJson.optString("role", "user"),
-                createdAt = userJson.optString("created_at"),
+                role = userJson.optStringOrNull("role") ?: "user",
+                createdAt = userJson.optStringOrNull("created_at").orEmpty(),
             )
         return AuthToken(token = token, user = user)
     }

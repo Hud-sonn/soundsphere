@@ -139,9 +139,7 @@ fun AddToPlaylistDialog(
         )
         targetPlaylist.playlist.browseId?.let { browseId ->
             syncUtils.scheduleAddToPlaylist(browseId, targetPlaylist.id, ids)
-        } ?: ids.forEach { songId ->
-            syncRepository.playlistTrackAdded(targetPlaylist.playlist.id, songId)
-        }
+        } ?: syncRepository.playlistTracksAdded(targetPlaylist.playlist, ids)
     }
 
     LaunchedEffect(isVisible, playlists.isEmpty()) {

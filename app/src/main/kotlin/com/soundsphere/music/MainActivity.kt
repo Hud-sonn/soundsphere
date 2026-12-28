@@ -219,11 +219,13 @@ import com.soundsphere.music.utils.AppUpdateDownloader
 import com.soundsphere.music.utils.AnnouncementMessage
 import com.soundsphere.music.utils.MessageService
 import com.soundsphere.music.utils.SearchRoutes
+import com.soundsphere.music.utils.SoundsphereLink
 import com.soundsphere.music.utils.SyncUtils
 import com.soundsphere.music.utils.Updater
 import com.soundsphere.music.utils.dataStore
 import com.soundsphere.music.utils.dimenResource
 import com.soundsphere.music.utils.installUpdateApk
+import com.soundsphere.music.utils.isSoundsphereLink
 import com.soundsphere.music.utils.safeDataStoreEdit
 import com.soundsphere.music.utils.get
 import com.soundsphere.music.utils.rememberEnumPreference
@@ -232,6 +234,7 @@ import com.soundsphere.music.utils.reportException
 import com.soundsphere.music.utils.setAppLocale
 import com.soundsphere.music.data.AuthRepository
 import com.soundsphere.music.data.SyncRepository
+import com.soundsphere.music.utils.toSoundsphereLink
 import com.soundsphere.music.viewmodels.HomeViewModel
 import com.soundsphere.music.viewmodels.AuthViewModel
 import com.soundsphere.music.widget.PlaylistWidgetReceiver
@@ -1946,33 +1949,17 @@ class MainActivity : ComponentActivity() {
         intent.removeExtra(Intent.EXTRA_TEXT)
         val coroutineScope = lifecycle.coroutineScope
 
-        // Soundsphere deep links: soundsphere://p/{token} (shared playlist),
-        // soundsphere://song/{videoId} (shared song), plus the https fallback
-        // https://soundsphere.name.ng/p.html?token=... Shared playlists are
-        // deferred via pendingShareRoute so they survive the auth gate when
-        // the user is logged out.
-        if (uri.scheme == "soundsphere" || uri.host == "soundsphere.name.ng" || uri.host == "share.soundsphere.name.ng") {
-            val isWebFallback = uri.host == "soundsphere.name.ng" || uri.host == "share.soundsphere.name.ng"
-            val host = uri.host ?: ""
-            val segments = uri.pathSegments
-            val token =
-                uri.getQueryParameter("token")
-                    ?: when {
-                        isWebFallback && segments.firstOrNull() == "p" -> segments.getOrNull(1)
-                        else -> segments.firstOrNull()
-                    }
-            val isPlaylistLink =
-                host == "p" || host == "playlist" ||
-                    (isWebFallback && (segments.firstOrNull() == "p" || segments.firstOrNull() == "p.html"))
-            if (isPlaylistLink && !token.isNullOrBlank()) {
-                pendingShareRoute = "shared_playlist/$token"
-                routePendingShareRoute(navController)
-                return
-            }
-            val videoId = uri.getQueryParameter("v") ?: segments.firstOrNull()
-            if ((host == "song" || host == "s" || host == "watch") && !videoId.isNullOrBlank()) {
-                playVideoId(videoId, null)
-                return
+        // Shared playlists are deferred via pendingShareRoute so they survive the
+        // auth gate when the user is logged out.
+        if (uri.isSoundsphereLink()) {
+            when (val link = uri.toSoundsphereLink()) {
+                is SoundsphereLink.SharedPlaylist -> {
+                    pendingShareRoute = "shared_playlist/${link.token}"
+                    routePendingShareRoute(navController)
+                }
+                is SoundsphereLink.Song -> playVideoId(link.videoId, null)
+                is SoundsphereLink.ListenRoom -> joinListenRoom(link.code)
+                null -> Unit
             }
             return
         }
@@ -1983,8 +1970,7 @@ class MainActivity : ComponentActivity() {
                 ?: uri.pathSegments.getOrNull(1)
         val isListenLink = uri.pathSegments.firstOrNull() == "listen" || uri.host?.equals("listen", ignoreCase = true) == true
         if (!listenCode.isNullOrBlank() && isListenLink) {
-            val username = dataStore.get(ListenTogetherUsernameKey, "").ifBlank { "Guest" }
-            listenTogetherManager.joinRoom(listenCode, username)
+            joinListenRoom(listenCode)
             return
         }
 
@@ -2084,6 +2070,11 @@ class MainActivity : ComponentActivity() {
                     reportException(it)
                 }
         }
+    }
+
+    private fun joinListenRoom(code: String) {
+        val username = dataStore.get(ListenTogetherUsernameKey, "").ifBlank { "Guest" }
+        listenTogetherManager.joinRoom(code, username)
     }
 
     /**

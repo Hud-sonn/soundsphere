@@ -17,6 +17,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.TextFieldValue
 import com.soundsphere.music.LocalDatabase
+import com.soundsphere.music.LocalSyncRepository
 import com.soundsphere.music.R
 import com.soundsphere.music.db.entities.PlaylistEntity
 import com.soundsphere.music.ui.component.TextFieldDialog
@@ -32,6 +33,7 @@ fun ImportPlaylistDialog(
     onDismiss: () -> Unit,
 ) {
     val database = LocalDatabase.current
+    val syncRepository = LocalSyncRepository.current
     val coroutineScope = rememberCoroutineScope()
 
     val textFieldValue by remember { mutableStateOf(TextFieldValue(text = playlistTitle)) }
@@ -58,6 +60,7 @@ fun ImportPlaylistDialog(
                     if (playlist != null) {
                         songIds = onGetSong()
                         database.addSongsToPlaylist(playlist, songIds!!.map { it to null })
+                        syncRepository.playlistCreated(playlist.playlist)
                     }
 
                     onDismiss()

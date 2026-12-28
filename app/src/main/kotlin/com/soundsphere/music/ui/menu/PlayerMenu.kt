@@ -93,6 +93,7 @@ import com.soundsphere.music.ui.component.Material3MenuItemData
 import com.soundsphere.music.ui.component.NewAction
 import com.soundsphere.music.ui.component.NewActionGrid
 import com.soundsphere.music.ui.component.VolumeSlider
+import com.soundsphere.music.utils.listenInviteUrl
 import com.soundsphere.music.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -1226,7 +1227,7 @@ fun ListenTogetherDialog(
                                 Spacer(modifier = Modifier.height(12.dp))
                                 val inviteLink =
                                     remember(room.roomCode) {
-                                        "https://metrolist.cc/listen?code=${room.roomCode}"
+                                        listenInviteUrl(room.roomCode)
                                     }
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,

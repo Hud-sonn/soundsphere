@@ -15,6 +15,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.util.concurrent.TimeUnit
 
 /** Track metadata as stored server-side in the `tracks` table. */
@@ -142,7 +143,7 @@ data class FeedEvent(
  * Client for the /user/ account-sync API. Every call requires the Bearer
  * token stored by [AuthRepository]. HTTP 401 surfaces as
  * [UnauthorizedException] so the caller can drop the session; all other
- * failures come back as plain [Exception] with a readable message.
+ * failures come back as [BackendException] with a readable message.
  */
 object SyncService {
     private val client =
@@ -152,12 +153,15 @@ object SyncService {
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
             .build()
+
+    // Generating a playlist can take the server about a minute.
+    private val aiClient = client.newBuilder().readTimeout(90, TimeUnit.SECONDS).build()
     private val JSON = "application/json; charset=utf-8".toMediaType()
 
     private fun errorMessage(body: String?, code: Int): String {
         val detail =
             try {
-                JSONObject(body ?: "").optString("detail")
+                JSONObject(body ?: "").optStringOrNull("detail").orEmpty()
             } catch (e: Exception) {
                 null
             }
@@ -178,25 +182,25 @@ object SyncService {
 
     private fun parseTrack(json: JSONObject): SyncTrack =
         SyncTrack(
-            id = json.optString("id"),
-            title = json.optString("title"),
-            artist = json.optString("artist"),
-            album = json.optString("album").ifBlank { null },
+            id = json.optStringOrNull("id").orEmpty(),
+            title = json.optStringOrNull("title").orEmpty(),
+            artist = json.optStringOrNull("artist").orEmpty(),
+            album = json.optStringOrNull("album"),
             duration = json.optInt("duration", 0),
-            artworkUrl = json.optString("artwork_url").ifBlank { null },
-            source = json.optString("source", "youtube"),
-            genre = json.optString("genre").ifBlank { null },
+            artworkUrl = json.optStringOrNull("artwork_url"),
+            source = json.optStringOrNull("source") ?: "youtube",
+            genre = json.optStringOrNull("genre"),
             year = if (json.has("year") && !json.isNull("year")) json.optInt("year") else null,
         )
 
     private fun parsePlaylist(json: JSONObject): SyncPlaylist {
         val tracks = parsePlaylistTracks(json)
         return SyncPlaylist(
-            id = json.optString("id"),
-            name = json.optString("name"),
-            coverUrl = json.optString("cover_url").ifBlank { null },
-            createdAt = json.optString("created_at").ifBlank { null },
-            updatedAt = json.optString("updated_at").ifBlank { null },
+            id = json.optStringOrNull("id").orEmpty(),
+            name = json.optStringOrNull("name").orEmpty(),
+            coverUrl = json.optStringOrNull("cover_url"),
+            createdAt = json.optStringOrNull("created_at"),
+            updatedAt = json.optStringOrNull("updated_at"),
             trackCount = json.optInt("track_count", tracks.size),
             tracks = tracks,
             isCollaborative = json.optBoolean("is_collaborative", false),
@@ -212,9 +216,9 @@ object SyncService {
             tracks.add(
                 SyncPlaylistTrack(
                     position = item.optInt("position", 0),
-                    addedAt = item.optString("added_at").ifBlank { null },
+                    addedAt = item.optStringOrNull("added_at"),
                     track = parseTrack(trackJson),
-                    addedByUserId = item.optString("added_by_user_id").ifBlank { null },
+                    addedByUserId = item.optStringOrNull("added_by_user_id"),
                 ),
             )
         }
@@ -232,14 +236,20 @@ object SyncService {
         method: String,
         path: String,
         jsonBody: JSONObject? = null,
+        httpClient: OkHttpClient = client,
     ): Result<String> =
         withContext(Dispatchers.IO) {
             try {
-                attempt(token, method, path, jsonBody, BackendEndpoint.current())
+                attempt(token, method, path, jsonBody, BackendEndpoint.current(), httpClient)
             } catch (e: IOException) {
+                // A timed-out AI request may still be running and already counts
+                // towards the daily limit, so never send it twice.
+                if (httpClient === aiClient && e is InterruptedIOException) {
+                    return@withContext Result.failure(e)
+                }
                 BackendEndpoint.markFailure()
                 try {
-                    attempt(token, method, path, jsonBody, BackendEndpoint.fallback())
+                    attempt(token, method, path, jsonBody, BackendEndpoint.fallback(), httpClient)
                 } catch (e2: IOException) {
                     Result.failure(e2)
                 }
@@ -254,8 +264,9 @@ object SyncService {
         path: String,
         jsonBody: JSONObject?,
         base: String,
+        httpClient: OkHttpClient,
     ): Result<String> =
-        client.newCall(authRequest(token, method, path, jsonBody, base)).execute().use { response ->
+        httpClient.newCall(authRequest(token, method, path, jsonBody, base)).execute().use { response ->
             val body = response.body?.string()
             if (response.isSuccessful) {
                 Result.success(body ?: "")
@@ -264,7 +275,7 @@ object SyncService {
                 if (response.code == 401) {
                     Result.failure(UnauthorizedException(message))
                 } else {
-                    Result.failure(Exception(message))
+                    Result.failure(BackendException(message, response.code))
                 }
             }
         }
@@ -297,7 +308,7 @@ object SyncService {
                     val track = item.optJSONObject("track") ?: continue
                     add(
                         SyncLikedEntry(
-                            likedAt = item.optString("liked_at").ifBlank { null },
+                            likedAt = item.optStringOrNull("liked_at"),
                             track = parseTrack(track),
                         ),
                     )
@@ -383,7 +394,7 @@ object SyncService {
     /** Gets (or lazily creates) the unguessable share token for an owned playlist. Idempotent. */
     suspend fun getShareToken(token: String, serverId: String): Result<String> {
         val response = execute(token, "POST", "/user/playlists/$serverId/share")
-        return response.mapCatching { JSONObject(it).optString("share_token") }
+        return response.mapCatching { JSONObject(it).optStringOrNull("share_token").orEmpty() }
     }
 
     /** Revokes sharing; every existing shared link immediately dies. */
@@ -416,21 +427,21 @@ object SyncService {
         return client.newCall(request).execute().use { response ->
             val body = response.body?.string()
             if (!response.isSuccessful) {
-                return Result.failure(Exception(errorMessage(body, response.code)))
+                return Result.failure(BackendException(errorMessage(body, response.code), response.code))
             }
             val json = JSONObject(body)
             val owner = json.optJSONObject("owner")
             Result.success(
                 SharedPlaylist(
-                    id = json.optString("id"),
-                    name = json.optString("name"),
-                    coverUrl = json.optString("cover_url").ifBlank { null },
+                    id = json.optStringOrNull("id").orEmpty(),
+                    name = json.optStringOrNull("name").orEmpty(),
+                    coverUrl = json.optStringOrNull("cover_url"),
                     trackCount = json.optInt("track_count", 0),
                     tracks = parsePlaylistTracks(json),
                     owner =
                         SharedPlaylistOwner(
-                            username = owner?.optString("username").orEmpty(),
-                            avatarUrl = owner?.optString("avatar_url").orEmpty().ifBlank { null },
+                            username = owner?.optStringOrNull("username").orEmpty().orEmpty(),
+                            avatarUrl = owner?.optStringOrNull("avatar_url").orEmpty().orEmpty().ifBlank { null },
                         ),
                     isCollaborative = json.optBoolean("is_collaborative", false),
                     memberCount = json.optInt("member_count", 1),
@@ -453,11 +464,11 @@ object SyncService {
                     val obj = arr.optJSONObject(i) ?: continue
                     add(
                         BlendCollaborator(
-                            userId = obj.optString("user_id"),
-                            username = obj.optString("username"),
-                            avatarUrl = obj.optString("avatar_url").ifBlank { null },
+                            userId = obj.optStringOrNull("user_id").orEmpty(),
+                            username = obj.optStringOrNull("username").orEmpty(),
+                            avatarUrl = obj.optStringOrNull("avatar_url"),
                             isOwner = obj.optBoolean("is_owner", false),
-                            addedAt = obj.optString("added_at").ifBlank { null },
+                            addedAt = obj.optStringOrNull("added_at"),
                             isSelf = obj.optBoolean("is_self", false),
                         ),
                     )
@@ -500,10 +511,10 @@ object SyncService {
                     val dataMap = dataObj?.keys()?.asSequence()?.associateWith { dataObj.optString(it) }
                     add(
                         AppNotification(
-                            id = obj.optString("id"),
-                            title = obj.optString("title"),
-                            body = obj.optString("body"),
-                            type = obj.optString("type"),
+                            id = obj.optStringOrNull("id").orEmpty(),
+                            title = obj.optStringOrNull("title").orEmpty(),
+                            body = obj.optStringOrNull("body").orEmpty(),
+                            type = obj.optStringOrNull("type").orEmpty(),
                             read = obj.optBoolean("read", false),
                             data = dataMap,
                         ),
@@ -530,7 +541,7 @@ object SyncService {
                     val track = item.optJSONObject("track") ?: continue
                     add(
                         SyncHistoryEntry(
-                            playedAt = item.optString("played_at").ifBlank { null },
+                            playedAt = item.optStringOrNull("played_at"),
                             track = parseTrack(track),
                         ),
                     )
@@ -560,11 +571,11 @@ object SyncService {
                     val item = arr.optJSONObject(i) ?: continue
                     add(
                         SyncRecentlyPlayedEntry(
-                            sourceType = item.optString("source_type"),
-                            sourceId = item.optString("source_id"),
-                            sourceName = item.optString("source_name").ifBlank { null },
-                            sourceThumbnail = item.optString("source_thumbnail").ifBlank { null },
-                            playedAt = item.optString("played_at").ifBlank { null },
+                            sourceType = item.optStringOrNull("source_type").orEmpty(),
+                            sourceId = item.optStringOrNull("source_id").orEmpty(),
+                            sourceName = item.optStringOrNull("source_name"),
+                            sourceThumbnail = item.optStringOrNull("source_thumbnail"),
+                            playedAt = item.optStringOrNull("played_at"),
                         ),
                     )
                 }
@@ -612,9 +623,9 @@ object SyncService {
                     val item = arr.optJSONObject(i) ?: continue
                     add(
                         SyncFollowedArtist(
-                            id = item.optString("id"),
-                            name = item.optString("name"),
-                            followedAt = item.optString("followed_at").ifBlank { null },
+                            id = item.optStringOrNull("id").orEmpty(),
+                            name = item.optStringOrNull("name").orEmpty(),
+                            followedAt = item.optStringOrNull("followed_at"),
                         ),
                     )
                 }
@@ -656,7 +667,7 @@ object SyncService {
             val obj = JSONObject(body)
             SyncUniqueness(
                 score = obj.optInt("score"),
-                rarity = obj.optString("rarity"),
+                rarity = obj.optStringOrNull("rarity").orEmpty(),
                 minutesPercentile = obj.optInt("minutes_percentile"),
                 contributors = obj.optInt("contributors"),
             )
@@ -681,8 +692,8 @@ object SyncService {
         return response.mapCatching { responseBody ->
             val obj = JSONObject(responseBody)
             PaystackInit(
-                authorizationUrl = obj.optString("authorization_url"),
-                reference = obj.optString("reference"),
+                authorizationUrl = obj.optStringOrNull("authorization_url").orEmpty(),
+                reference = obj.optStringOrNull("reference").orEmpty(),
             ).takeIf { it.authorizationUrl.isNotBlank() && it.reference.isNotBlank() }
                 ?: throw Exception("Bad checkout response")
         }
@@ -693,7 +704,7 @@ object SyncService {
         val response = execute(token, "POST", "/paystack/verify", body)
         return response.mapCatching { responseBody ->
             val obj = JSONObject(responseBody)
-            obj.optString("status") == "success" && obj.optString("tier") == "premium"
+            obj.optStringOrNull("status").orEmpty() == "success" && obj.optStringOrNull("tier").orEmpty() == "premium"
         }
     }
 
@@ -702,10 +713,10 @@ object SyncService {
         return response.mapCatching { responseBody ->
             val obj = JSONObject(responseBody)
             SyncSubscriptionStatus(
-                tier = obj.optString("tier", "free"),
+                tier = obj.optStringOrNull("tier") ?: "free",
                 isPro = obj.optBoolean("is_pro", false),
-                expiresAt = obj.optString("expires_at").ifBlank { null },
-                status = obj.optString("status", "active"),
+                expiresAt = obj.optStringOrNull("expires_at"),
+                status = obj.optStringOrNull("status") ?: "active",
             )
         }
     }
@@ -753,7 +764,7 @@ object SyncService {
                 .put("count", count)
                 .put("artist", artist ?: JSONObject.NULL)
                 .put("mix_similar", mixSimilar)
-        val response = execute(token, "POST", "/ai/generate-playlist", body)
+        val response = execute(token, "POST", "/ai/generate-playlist", body, aiClient)
         return response.mapCatching { body ->
             val arr = JSONObject(body).optJSONArray("tracks") ?: return@mapCatching emptyList()
             buildList {
@@ -771,8 +782,8 @@ object SyncService {
         return response.mapCatching { body ->
             val artist = JSONObject(body).optJSONObject("artist") ?: return@mapCatching null
             SyncArtist(
-                name = artist.optString("name"),
-                browseId = artist.optString("browse_id"),
+                name = artist.optStringOrNull("name").orEmpty(),
+                browseId = artist.optStringOrNull("browse_id").orEmpty(),
             ).takeIf { it.name.isNotBlank() }
         }
     }
@@ -788,14 +799,14 @@ object SyncService {
                     val item = arr.optJSONObject(i) ?: continue
                     add(
                         FeedRelease(
-                            artistName = item.optString("artist_name"),
-                            source = item.optString("source"),
-                            sourceId = item.optString("source_id"),
-                            title = item.optString("title"),
-                            releaseDate = item.optString("release_date").ifBlank { null },
-                            albumType = item.optString("album_type"),
-                            artwork = item.optString("artwork").ifBlank { null },
-                            url = item.optString("url").ifBlank { null },
+                            artistName = item.optStringOrNull("artist_name").orEmpty(),
+                            source = item.optStringOrNull("source").orEmpty(),
+                            sourceId = item.optStringOrNull("source_id").orEmpty(),
+                            title = item.optStringOrNull("title").orEmpty(),
+                            releaseDate = item.optStringOrNull("release_date"),
+                            albumType = item.optStringOrNull("album_type").orEmpty(),
+                            artwork = item.optStringOrNull("artwork"),
+                            url = item.optStringOrNull("url"),
                             trackCount = item.optInt("track_count", 0),
                         ),
                     )
@@ -825,20 +836,20 @@ object SyncService {
                     val item = arr.optJSONObject(i) ?: continue
                     add(
                         FeedEvent(
-                            source = item.optString("source"),
-                            sourceId = item.optString("source_id"),
-                            title = item.optString("title"),
-                            artistName = item.optString("artist_name").ifBlank { null },
-                            url = item.optString("url").ifBlank { null },
-                            startTime = item.optString("start_time").ifBlank { null },
-                            endTime = item.optString("end_time").ifBlank { null },
-                            venue = item.optString("venue").ifBlank { null },
-                            city = item.optString("city").ifBlank { null },
-                            country = item.optString("country").ifBlank { null },
-                            image = item.optString("image").ifBlank { null },
-                            ticketUrl = item.optString("ticket_url").ifBlank { null },
+                            source = item.optStringOrNull("source").orEmpty(),
+                            sourceId = item.optStringOrNull("source_id").orEmpty(),
+                            title = item.optStringOrNull("title").orEmpty(),
+                            artistName = item.optStringOrNull("artist_name"),
+                            url = item.optStringOrNull("url"),
+                            startTime = item.optStringOrNull("start_time"),
+                            endTime = item.optStringOrNull("end_time"),
+                            venue = item.optStringOrNull("venue"),
+                            city = item.optStringOrNull("city"),
+                            country = item.optStringOrNull("country"),
+                            image = item.optStringOrNull("image"),
+                            ticketUrl = item.optStringOrNull("ticket_url"),
                             soldOut = item.optBoolean("sold_out", false),
-                            description = item.optString("description").ifBlank { null },
+                            description = item.optStringOrNull("description"),
                         ),
                     )
                 }

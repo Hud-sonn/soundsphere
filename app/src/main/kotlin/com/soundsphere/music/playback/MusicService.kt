@@ -2190,6 +2190,7 @@ class MusicService :
                     listOf(currentSong.id to null),
                     prepend = addToPlaylistPosition.prepend,
                 )
+                syncRepository.playlistTracksAdded(targetPlaylist.playlist, listOf(currentSong.id))
             }
         }
     }

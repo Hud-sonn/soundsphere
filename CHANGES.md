@@ -20,6 +20,13 @@ Newest date block goes on top.
 - `fix(shortcuts): Search and Library` (local) — launcher shortcuts opened the wrong tabs.
 - `fix(backup): exclude login data` (local) — saved login stays out of backups and transfers; the settings store stays out of cloud backups.
 - `docs: remove user data` (local) — user emails and IPs removed from `KNOWN_ISSUES.md` and the HTML docs.
+- `fix(sync): keep offline changes` (local) — playlists, renames, deletions, song adds/removals, plays and likes that can't be sent are saved and sent on the next app start or sign-in.
+- `fix(sync): artist names, times and retries` (local) — songs are sent with their artists, play and like times keep their timezone, missing values no longer become the text "null", and refused requests are not repeated. AI playlist requests are never sent twice.
+- `fix(sync): add-to-playlist everywhere` (local) — songs added from online results, imports and Android Auto now sync, and a new playlist no longer misses its first sync when the dialog closes early.
+- `fix(share): links` (local) — Blend invites send a real link, share links open in the app, and Listen Together invites use `share.soundsphere.name.ng/l/<code>` instead of `metrolist.cc`. Deploy the backend and `share-redirect-worker.js` before releasing this.
+- `fix(downloads): expired links` (local) — download links are reused only until they expire.
+- `chore(sync): notification polling removed` (local) — the app no longer asks for notifications every 30 seconds, since nothing showed them.
+- `fix(backend): sharing, likes and login` (local, `soundsphere-backend`) — shared playlist pages show their songs, `/b/` and `/l/` pages and `assetlinks.json` added, blank artists never overwrite real ones, all likes are returned, email capitals no longer block login, sign-up cleanup searches every user.
 
 ### 2026-10-24 — Listen Together protocol ownership, suggestion feedback, paywall switch
 - `verify(ci): app batch compiles clean` (green) — `Build APKs` run `40100021455` passed for release (foss/gms) and debug (foss/gms); `Quick Test Build` `40100021438` passed. This is the first real compile of the session's app work, so the suggestion notifications, `PAYMENTS_ENABLED` gating, and the vendored proto are verified building.

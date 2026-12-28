@@ -30,7 +30,7 @@ object BlendService {
     private val JSON = "application/json; charset=utf-8".toMediaType()
 
     private fun errorMessage(body: String?, code: Int): String {
-        return try { JSONObject(body ?: "").optString("detail") } catch (e: Exception) { null }
+        return try { JSONObject(body ?: "").optStringOrNull("detail").orEmpty() } catch (e: Exception) { null }
             ?.takeIf { it.isNotBlank() } ?: "HTTP $code"
     }
 
@@ -51,7 +51,7 @@ object BlendService {
                 if (response.isSuccessful) Result.success(body ?: "")
                 else {
                     val msg = errorMessage(body, response.code)
-                    if (response.code == 401) Result.failure(UnauthorizedException(msg)) else Result.failure(Exception(msg))
+                    if (response.code == 401) Result.failure(UnauthorizedException(msg)) else Result.failure(BackendException(msg, response.code))
                 }
             }
         } catch (e: Exception) { Result.failure(e) }
@@ -66,9 +66,9 @@ object BlendService {
                     val obj = arr.optJSONObject(i) ?: continue
                     add(
                         SyncService.BlendCollaborator(
-                            userId = obj.optString("user_id"),
-                            username = obj.optString("username"),
-                            avatarUrl = obj.optString("avatar_url").ifBlank { null },
+                            userId = obj.optStringOrNull("user_id").orEmpty(),
+                            username = obj.optStringOrNull("username").orEmpty(),
+                            avatarUrl = obj.optStringOrNull("avatar_url"),
                             isOwner = obj.optBoolean("is_owner", false),
                         ),
                     )

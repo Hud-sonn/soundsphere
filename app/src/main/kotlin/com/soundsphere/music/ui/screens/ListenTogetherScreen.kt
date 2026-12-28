@@ -100,6 +100,7 @@ import com.soundsphere.music.listentogether.UserInfo
 import com.soundsphere.music.ui.component.DefaultDialog
 import com.soundsphere.music.ui.component.IconButton
 import com.soundsphere.music.ui.utils.backToMain
+import com.soundsphere.music.utils.listenInviteUrl
 import com.soundsphere.music.utils.rememberPreference
 import kotlinx.coroutines.launch
 import androidx.compose.material3.IconButton as MaterialIconButton
@@ -697,7 +698,7 @@ private fun RoomStatusCard(
                 Spacer(modifier = Modifier.height(16.dp))
                 val inviteLink =
                     remember(roomCode) {
-                        "https://metrolist.cc/listen?code=$roomCode"
+                        listenInviteUrl(roomCode)
                     }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

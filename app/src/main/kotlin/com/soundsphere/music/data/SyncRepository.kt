@@ -7,9 +7,11 @@ package com.soundsphere.music.data
 
 import android.content.Context
 import android.util.Base64
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.soundsphere.music.api.AuthService
+import com.soundsphere.music.api.BackendException
 import com.soundsphere.music.api.SyncArtist
 import com.soundsphere.music.api.SyncHistoryEntry
 import com.soundsphere.music.api.SyncPlaylist
@@ -17,6 +19,7 @@ import com.soundsphere.music.api.SyncService
 import com.soundsphere.music.api.SyncTrack
 import com.soundsphere.music.api.SyncUniqueness
 import com.soundsphere.music.api.UnauthorizedException
+import com.soundsphere.music.api.isRetryable
 import com.soundsphere.music.constants.AiPlaylistConsentKey
 import com.soundsphere.music.constants.FollowBackfillDoneKey
 import com.soundsphere.music.constants.DarkModeKey
@@ -40,6 +43,7 @@ import com.soundsphere.music.utils.safeDataStoreEdit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,12 +53,17 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import timber.log.Timber
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -166,9 +175,9 @@ class SyncRepository @Inject constructor(
     }
 
     private val _serverPlaylistIds = MutableStateFlow<Map<String, String>>(emptyMap())
-    private val _deletedServerPlaylistIds = MutableStateFlow<Set<String>>(emptySet())
-    private val _notifications = MutableStateFlow<List<SyncService.AppNotification>>(emptyList())
-    val notifications: kotlinx.coroutines.flow.StateFlow<List<SyncService.AppNotification>> = _notifications.asStateFlow()
+
+    // Server ids of playlists deleted on this device, so pulls don't bring them back.
+    private val deletedPlaylists = StoredIds(DELETED_PLAYLISTS_KEY)
 
     /** Emits when a synced playlist was deleted and a slot freed; value = current unsynced local playlists. */
     private val _playlistSlotFreed = kotlinx.coroutines.flow.MutableSharedFlow<List<PlaylistEntity>>(
@@ -183,15 +192,58 @@ class SyncRepository @Inject constructor(
         return database.playlistEntitiesByNameAsc().filter { it.id !in syncedIds }
     }
 
-    // Songs whose like/unlike state failed to reach the server. Pulls skip these so
-    // an offline like/unlike is never silently reverted by stale server data; they
-    // are re-pushed on the next full sync (see retryPendingLikes).
-    private val _pendingLikePushes = MutableStateFlow<Set<String>>(emptySet())
+    // Outbox: changes stay in these sets, across restarts, until the server has
+    // accepted them or refused them for good. Pulls leave the affected rows alone
+    // so stale server data never undoes them.
+    private val pendingLikes = StoredIds(PENDING_LIKES_KEY)
+    private val pendingPlaylists = StoredIds(PENDING_PLAYLISTS_KEY) // created or renamed, local ids
+    private val pendingPlaylistDeletes = StoredIds(PENDING_PLAYLIST_DELETES_KEY) // server ids
+    private val pendingTrackAdds = StoredIds(PENDING_PLAYLIST_TRACK_ADDS_KEY) // "playlistId|songId"
+    private val pendingTrackRemoves = StoredIds(PENDING_PLAYLIST_TRACK_REMOVES_KEY) // "playlistId|songId"
+    private val pendingHistory = StoredIds(PENDING_HISTORY_KEY) // "songId|time played"
 
-    // Playlist tracks whose removal failed to reach the server. Same durability as likes:
-    // local delete is kept, pull skips re-adding, and they are retried on next full sync.
-    // Stored as "playlistId|songId" strings.
-    private val _pendingPlaylistTrackRemoves = MutableStateFlow<Set<String>>(emptySet())
+    // Playlist changes depend on each other (create before add), so they go out in order.
+    private val playlistMutex = Mutex()
+    private val historyMutex = Mutex()
+
+    /** Ids kept in memory and mirrored to the settings store. */
+    private inner class StoredIds(private val key: Preferences.Key<String>) {
+        private val ids = MutableStateFlow<Set<String>>(emptySet())
+        val value: Set<String> get() = ids.value
+
+        operator fun contains(id: String) = id in ids.value
+
+        fun load(prefs: Preferences) = ids.update { parseIdSet(prefs[key]) + it }
+
+        fun add(vararg items: String) = change { it + items }
+
+        fun remove(vararg items: String) = change { it - items.toSet() }
+
+        fun change(transform: (Set<String>) -> Set<String>) {
+            ids.update(transform)
+            scope.launch {
+                stateLoaded.join()
+                // Reads the latest value, so writes that overlap still end up right.
+                context.safeDataStoreEdit { it[key] = setIdToJson(ids.value) }
+            }
+        }
+
+        fun clear(prefs: MutablePreferences) {
+            ids.value = emptySet()
+            prefs.remove(key)
+        }
+    }
+
+    private val storedIds =
+        listOf(
+            deletedPlaylists,
+            pendingLikes,
+            pendingPlaylists,
+            pendingPlaylistDeletes,
+            pendingTrackAdds,
+            pendingTrackRemoves,
+            pendingHistory,
+        )
 
     /**
      * Account-level settings that follow the user across devices. Playback and
@@ -209,33 +261,14 @@ class SyncRepository @Inject constructor(
             Pair<Preferences.Key<*>, String>(PauseSearchHistoryKey, "pause_search_history"),
         )
 
+    private val stateLoaded: Job =
+        scope.launch {
+            val prefs = context.dataStore.data.first()
+            _serverPlaylistIds.value = parsePlaylistMap(prefs[PLAYLIST_MAP_KEY])
+            storedIds.forEach { it.load(prefs) }
+        }
+
     init {
-        scope.launch {
-            val json = context.dataStore.data.first()[PLAYLIST_MAP_KEY]
-            _serverPlaylistIds.value = parsePlaylistMap(json)
-        }
-        scope.launch {
-            val json = context.dataStore.data.first()[PENDING_LIKES_KEY]
-            _pendingLikePushes.value = parseIdSet(json)
-        }
-        scope.launch {
-            val json = context.dataStore.data.first()[DELETED_PLAYLISTS_KEY]
-            _deletedServerPlaylistIds.value = parseIdSet(json)
-        }
-        scope.launch {
-            val json = context.dataStore.data.first()[PENDING_PLAYLIST_TRACK_REMOVES_KEY]
-            _pendingPlaylistTrackRemoves.value = parseIdSet(json)
-        }
-        // Clear all sync state on logout so a new account never inherits
-        // the previous account's playlist mapping or pending operations.
-        scope.launch {
-            authRepository.isLoggedIn
-                .collect { loggedIn ->
-                    if (!loggedIn) {
-                        clearAllSyncState()
-                    }
-                }
-        }
         // Watch the key settings and push changes to the server (debounced).
         // The last-pushed snapshot is only recorded while signed in, so the
         // current values are re-pushed after a fresh login.
@@ -253,36 +286,19 @@ class SyncRepository @Inject constructor(
         }
         // Drop account-scoped sync state on logout (manual logout or a 401 that
         // cleared the token) so a different account can never inherit the
-        // previous account's playlist mapping or pending like pushes.
+        // previous account's playlist mapping or pending changes.
         scope.launch {
-            authRepository.isLoggedIn
-                .collect { loggedIn ->
-                    if (!loggedIn) {
-                        clearAllSyncState()
-                    }
-                }
-        }
-        // Poll in-app notifications (Blend updates) every 30s while logged in
-        scope.launch {
+            stateLoaded.join()
             authRepository.isLoggedIn.collect { loggedIn ->
-                if (!loggedIn) {
-                    _notifications.value = emptyList()
-                    return@collect
-                }
-                while (authRepository.isLoggedIn.value) {
-                    val token = authRepository.getToken()
-                    if (token != null) {
-                        val result = try { SyncService.getNotifications(token) } catch (e: Exception) { Result.failure(e) }
-                        result.onSuccess { _notifications.value = it }
-                        // Without this a dead token was polled every 30s for hours
-                        // (prod logged 30+ consecutive 401s for one user) instead of
-                        // dropping the session on the first rejection.
-                        if (handleFailure(result.exceptionOrNull())) break
-                    }
-                    kotlinx.coroutines.delay(30_000)
-                }
+                if (!loggedIn) clearAllSyncState()
             }
         }
+    }
+
+    /** Session token, once the saved sync state is available. */
+    private suspend fun sessionToken(): String? {
+        stateLoaded.join()
+        return authRepository.getToken()
     }
 
     // ===== Public API (fire-and-forget, called from UI / service) =====
@@ -302,19 +318,29 @@ class SyncRepository @Inject constructor(
             context.safeDataStoreEdit { prefs ->
                 if (email.isNotBlank()) prefs[SoundsphereEmailKey] = email
                 if (username.isNotBlank()) prefs[SoundsphereUsernameKey] = username
-                if (!avatarUrl.isNullOrBlank()) prefs[SoundsphereAvatarUrlKey] = avatarUrl
+                if (!avatarUrl.isNullOrBlank()) {
+                    prefs[SoundsphereAvatarUrlKey] = avatarUrl
+                } else if (prefs[SoundsphereAvatarUrlKey] == "null") {
+                    // Older versions saved a missing avatar as the text "null".
+                    prefs.remove(SoundsphereAvatarUrlKey)
+                }
             }
         }
     }
 
     /** Called from every like/unlike path (funnelled through SyncUtils.likeSong). */
     fun likeChanged(song: SongEntity) {
-        scope.launch { pushLike(song) }
+        if (!isLoggedIn) return
+        pendingLikes.add(song.id)
+        scope.launch { sessionToken()?.let { pushLike(it, song) } }
     }
 
     /** Called when a playback event is recorded locally. */
     fun historyAdded(songId: String) {
-        scope.launch { pushHistory(songId) }
+        if (!isLoggedIn) return
+        val play = "$songId|${Instant.now()}"
+        pendingHistory.change { (it + play).toList().takeLast(MAX_PENDING_HISTORY).toSet() }
+        scope.launch { sessionToken()?.let { sendPendingHistory(it) } }
     }
 
     /**
@@ -327,24 +353,59 @@ class SyncRepository @Inject constructor(
         scope.launch { pushRecentlyPlayed(entry) }
     }
 
-    fun playlistCreated(playlist: PlaylistEntity) {
-        scope.launch { pushPlaylist(playlist) }
+    fun playlistCreated(playlist: PlaylistEntity) = queuePlaylist(playlist)
+
+    /** For callers whose own coroutine scope may already be gone, such as a closing dialog. */
+    fun playlistCreated(playlistId: String) {
+        scope.launch { database.playlist(playlistId).first()?.playlist?.let { queuePlaylist(it) } }
     }
 
-    fun playlistRenamed(playlist: PlaylistEntity) {
-        scope.launch { pushPlaylist(playlist) }
+    fun playlistRenamed(playlist: PlaylistEntity) = queuePlaylist(playlist)
+
+    private fun queuePlaylist(playlist: PlaylistEntity) {
+        if (!isLoggedIn) return
+        pendingPlaylists.add(playlist.id)
+        launchPlaylistPush { token ->
+            pushPlaylist(token, playlist)
+            sendPendingTrackAdds(token)
+        }
     }
 
     fun playlistDeleted(playlist: PlaylistEntity) {
-        scope.launch { pushPlaylistDeleted(playlist) }
+        if (!isLoggedIn) return
+        pendingPlaylists.remove(playlist.id)
+        dropPendingTracks(playlist.id)
+        markPlaylistDeleted(playlist.id)
+        launchPlaylistPush { token ->
+            // Again: a create that was still running may have finished meanwhile.
+            markPlaylistDeleted(playlist.id)
+            sendPendingPlaylistDeletes(token)
+        }
     }
 
-    fun playlistTrackAdded(playlistId: String, songId: String) {
-        scope.launch { pushPlaylistTrackAdded(playlistId, songId) }
+    /**
+     * Called after songs were added to a playlist on this device. Playlists linked
+     * to YouTube sync through YouTube instead and are skipped.
+     */
+    fun playlistTracksAdded(playlist: PlaylistEntity, songIds: List<String>) {
+        if (!isLoggedIn || playlist.browseId != null || songIds.isEmpty()) return
+        pendingTrackAdds.change { it + songIds.map { songId -> trackKey(playlist.id, songId) } }
+        launchPlaylistPush { sendPendingTrackAdds(it) }
     }
 
     fun playlistTrackRemoved(playlistId: String, songId: String) {
-        scope.launch { pushPlaylistTrackRemoved(playlistId, songId) }
+        if (!isLoggedIn) return
+        val key = trackKey(playlistId, songId)
+        pendingTrackAdds.remove(key)
+        pendingTrackRemoves.add(key)
+        launchPlaylistPush { sendPendingTrackRemoves(it) }
+    }
+
+    private fun launchPlaylistPush(block: suspend (token: String) -> Unit) {
+        scope.launch {
+            stateLoaded.join()
+            playlistMutex.withLock { authRepository.getToken()?.let { block(it) } }
+        }
     }
 
     // ===== Pull (server -> local, union merge) =====
@@ -355,19 +416,18 @@ class SyncRepository @Inject constructor(
         // account data must reach this device, so a concurrent pull must never
         // swallow it.
         pullMutex.withLock {
+            val token = sessionToken() ?: return@withLock
             _isSyncing.value = true
-            val token = authRepository.getToken() ?: return@withLock
             try {
                 // Each stage is isolated so one failed pull (e.g. a malformed
                 // remote row) can never abort the rest of the sync.
+                runPullStage("pending changes") { sendPendingChanges(token) }
                 runPullStage("likes") { pullLikes(token) }
-                runPullStage("playlists") { pullPlaylists(token) }
+                runPullStage("playlists") { playlistMutex.withLock { pullPlaylists(token) } }
                 runPullStage("history") { pullHistory(token) }
                 runPullStage("recently played") { pullRecentlyPlayed(token) }
                 runPullStage("followed artists") { pullFollowedArtists(token) }
                 runPullStage("settings") { pullSettings(token) }
-                runPullStage("pending likes") { retryPendingLikes(token) }
-                runPullStage("pending playlist removes") { retryPendingPlaylistTrackRemoves(token) }
             } finally {
                 _isSyncing.value = false
             }
@@ -383,52 +443,124 @@ class SyncRepository @Inject constructor(
         }
     }
 
-    /** Re-pushes like/unlike changes that failed while offline. */
-    private suspend fun retryPendingLikes(token: String) {
-        for (songId in _pendingLikePushes.value) {
-            val song = database.songEntity(songId) ?: continue
-            val result =
-                retryNetwork {
-                    if (song.liked) {
-                        SyncService.likeTrack(token, song.toSyncTrack())
-                    } else {
-                        SyncService.unlikeTrack(token, song.id)
-                    }
-                }
-            if (result.isSuccess) {
-                clearPendingLike(songId)
-            } else {
-                handleFailure(result.exceptionOrNull())
+    /**
+     * Sends everything left over from earlier. Each step returns false when the
+     * server can't be reached, which ends the round instead of waiting out the
+     * retries for every single change.
+     */
+    private suspend fun sendPendingChanges(token: String) {
+        val playlistsSent =
+            playlistMutex.withLock {
+                sendPendingPlaylists(token) &&
+                    sendPendingPlaylistDeletes(token) &&
+                    sendPendingTrackRemoves(token) &&
+                    sendPendingTrackAdds(token)
             }
-        }
+        if (playlistsSent && sendPendingLikes(token)) sendPendingHistory(token)
     }
 
-    private suspend fun retryPendingPlaylistTrackRemoves(token: String) {
-        for (key in _pendingPlaylistTrackRemoves.value.toList()) {
-            val parts = key.split("|", limit = 2)
-            if (parts.size != 2) {
-                clearPendingPlaylistTrackRemove(parts[0], parts.getOrElse(1) { "" })
-                continue
-            }
-            val playlistId = parts[0]
-            val songId = parts[1]
-            val serverId = _serverPlaylistIds.value[playlistId] ?: run {
-                clearPendingPlaylistTrackRemove(playlistId, songId)
-                continue
-            }
-            val result = retryNetwork { SyncService.removePlaylistTrack(token, serverId, songId) }
-            if (result.isSuccess) {
-                clearPendingPlaylistTrackRemove(playlistId, songId)
-            } else {
-                if (handleFailure(result.exceptionOrNull())) return
-                // Keep pending for next retry; also handle 404 as success (already deleted)
-                val msg = result.exceptionOrNull()?.message ?: ""
-                if (msg.contains("not found", ignoreCase = true)) {
-                    clearPendingPlaylistTrackRemove(playlistId, songId)
-                }
+    private suspend fun sendPendingLikes(token: String): Boolean {
+        for (songId in pendingLikes.value) {
+            val song = database.songEntity(songId)
+            if (song == null) {
+                pendingLikes.remove(songId)
+            } else if (!pushLike(token, song)) {
+                return false
             }
         }
+        return true
     }
+
+    private suspend fun sendPendingPlaylists(token: String): Boolean {
+        for (id in pendingPlaylists.value) {
+            val playlist = database.playlist(id).first()?.playlist
+            if (playlist == null) {
+                pendingPlaylists.remove(id)
+            } else if (!pushPlaylist(token, playlist)) {
+                return false
+            }
+        }
+        return true
+    }
+
+    private suspend fun sendPendingPlaylistDeletes(token: String): Boolean {
+        for (serverId in pendingPlaylistDeletes.value) {
+            val result = retryNetwork { SyncService.deletePlaylist(token, serverId) }
+            val gone = result.isSuccess || result.isNotFound()
+            if (!gone && !isSettled(result, "Delete playlist failed for $serverId")) return false
+            pendingPlaylistDeletes.remove(serverId)
+            if (gone) {
+                // Slot freed: offer to sync a playlist that is only on this device.
+                val unsynced = getUnsyncedPlaylists()
+                if (unsynced.isNotEmpty()) _playlistSlotFreed.tryEmit(unsynced)
+            }
+        }
+        return true
+    }
+
+    private suspend fun sendPendingTrackRemoves(token: String): Boolean {
+        for (key in pendingTrackRemoves.value) {
+            val songId = key.substringAfter('|')
+            val serverId = serverIdOrNull(key.substringBefore('|'))
+            if (serverId != null) {
+                val result = retryNetwork { SyncService.removePlaylistTrack(token, serverId, songId) }
+                if (!result.isNotFound() && !isSettled(result, "Remove playlist track failed for $songId")) return false
+            }
+            pendingTrackRemoves.remove(key)
+        }
+        return true
+    }
+
+    private suspend fun sendPendingTrackAdds(token: String): Boolean {
+        for (key in pendingTrackAdds.value) {
+            // Removed again, or its playlist was deleted or full, while this ran.
+            if (key !in pendingTrackAdds) continue
+            val playlistId = key.substringBefore('|')
+            val songId = key.substringAfter('|')
+            // Without a server id the playlist isn't synced; creating it queues all its songs.
+            val serverId = serverIdOrNull(playlistId)
+            val track = syncTrack(songId)
+            if (serverId != null && track != null) {
+                // Forward the LOCAL position so the server order matches what the
+                // user sees (Top/bottom setting).
+                val position = database.playlistTrackPosition(playlistId, songId)
+                val result = retryNetwork { SyncService.addPlaylistTrack(token, serverId, track, position) }
+                if (!isSettled(result, "Push playlist track failed for $songId")) return false
+                if (result.exceptionOrNull()?.message?.contains("limit reached", ignoreCase = true) == true) {
+                    dropPendingTracks(playlistId)
+                }
+            }
+            pendingTrackAdds.remove(key)
+        }
+        return true
+    }
+
+    private suspend fun sendPendingHistory(token: String): Boolean =
+        historyMutex.withLock {
+            for (play in pendingHistory.value) {
+                val songId = play.substringBefore('|')
+                val track = syncTrack(songId)
+                if (track != null) {
+                    val result = retryNetwork { SyncService.addHistory(token, track, play.substringAfter('|')) }
+                    if (!isSettled(result, "Push history failed for $songId")) return@withLock false
+                }
+                pendingHistory.remove(play)
+            }
+            true
+        }
+
+    /**
+     * True when a push needs no further attempt: it was accepted, or refused in a
+     * way that retrying won't change. False when it should stay in the outbox.
+     */
+    private fun isSettled(result: Result<*>, failureMessage: String): Boolean {
+        val error = result.exceptionOrNull() ?: return true
+        if (handleFailure(error)) return false
+        reportError(failureMessage, error)
+        return !error.isRetryable()
+    }
+
+    private fun Result<*>.isNotFound() = (exceptionOrNull() as? BackendException)?.code == 404
 
     private suspend fun pullLikes(token: String) {
         val result = retryNetwork { SyncService.getLiked(token) }
@@ -438,19 +570,19 @@ class SyncRepository @Inject constructor(
             return
         }
         val now = LocalDateTime.now()
-        val pendingLikes = _pendingLikePushes.value
         for (entry in result.getOrThrow()) {
             val remote = entry.track
             // Local offline intent wins until it reaches the server
             if (remote.id in pendingLikes) continue
+            val likedDate = parseServerTimestamp(entry.likedAt) ?: now
             val local = database.songEntity(remote.id)
             if (local == null) {
                 database.insertSongWithArtists(
-                    remote.toSongEntity(liked = true, likedDate = now),
+                    remote.toSongEntity(liked = true, likedDate = likedDate),
                     listOfNotNull(remote.artist.takeIf { it.isNotBlank() }),
                 )
             } else if (!local.liked) {
-                database.update(local.copy(liked = true, likedDate = local.likedDate ?: now))
+                database.update(local.copy(liked = true, likedDate = local.likedDate ?: likedDate))
             }
         }
     }
@@ -471,7 +603,8 @@ class SyncRepository @Inject constructor(
             _serverPlaylistIds.value.entries.associate { (localId, serverId) -> serverId to localId }.toMutableMap()
         for (server in result.getOrThrow()) {
             // Tombstone: skip playlists the user explicitly deleted on this device
-            if (server.id in _deletedServerPlaylistIds.value) continue
+            // (unless they joined that Blend again, which stores it under its server id).
+            if (server.id in deletedPlaylists && localPlaylists.none { it.id == server.id }) continue
             // 1) Exact match through the persisted mapping. This is the primary
             //    key: it keeps a renamed remote playlist bound to the same local
             //    copy and stops two same-named server playlists (e.g. "nf home"
@@ -502,9 +635,11 @@ class SyncRepository @Inject constructor(
             } else {
                 local = existing
                 var updated = local
-                if (local.name != server.name) updated = updated.copy(name = server.name, lastUpdateTime = LocalDateTime.now())
-                if (local.isCollaborative != server.isCollaborative) updated = updated.copy(isCollaborative = server.isCollaborative)
-                if (local.thumbnailUrl != server.coverUrl) updated = updated.copy(thumbnailUrl = server.coverUrl)
+                // A rename or Blend switch still waiting to be sent wins over the server.
+                val hasPendingEdit = local.id in pendingPlaylists
+                if (!hasPendingEdit && local.name != server.name) updated = updated.copy(name = server.name, lastUpdateTime = LocalDateTime.now())
+                if (!hasPendingEdit && local.isCollaborative != server.isCollaborative) updated = updated.copy(isCollaborative = server.isCollaborative)
+                if (local.thumbnailUrl != server.coverUrl && (server.coverUrl != null || local.thumbnailUrl == "null")) updated = updated.copy(thumbnailUrl = server.coverUrl)
                 if (updated != local) database.update(updated)
             }
             savePlaylistMapping(local.id, server.id)
@@ -522,8 +657,7 @@ class SyncRepository @Inject constructor(
                     continue
                 }
                 // Offline delete wins — don't re-add a track that is pending delete
-                val pendingKey = pendingPlaylistTrackKey(local.id, remote.id)
-                if (pendingKey in _pendingPlaylistTrackRemoves.value) continue
+                if (trackKey(local.id, remote.id) in pendingTrackRemoves) continue
                 if (database.songEntity(remote.id) == null) {
                     database.insertSongWithArtists(
                         remote.toSongEntity(liked = false, likedDate = null),
@@ -564,7 +698,7 @@ class SyncRepository @Inject constructor(
             database.insert(
                 Event(
                     songId = remote.id,
-                    timestamp = parseTimestamp(entry.playedAt) ?: LocalDateTime.now(),
+                    timestamp = parseServerTimestamp(entry.playedAt) ?: LocalDateTime.now(),
                     playTime = 0L,
                 ),
             )
@@ -595,7 +729,7 @@ class SyncRepository @Inject constructor(
                     sourceId = entry.sourceId,
                     sourceName = entry.sourceName,
                     sourceThumbnail = entry.sourceThumbnail,
-                    playedAt = parseTimestamp(entry.playedAt) ?: LocalDateTime.now(),
+                    playedAt = parseServerTimestamp(entry.playedAt) ?: LocalDateTime.now(),
                 )
             }
         database.withTransaction {
@@ -606,42 +740,23 @@ class SyncRepository @Inject constructor(
         }
     }
 
-    private suspend fun pushLike(song: SongEntity) {
-        val token = authRepository.getToken() ?: return
+    /** Returns false when the like should be sent again later. */
+    private suspend fun pushLike(token: String, song: SongEntity): Boolean {
         val result =
             retryNetwork {
                 if (song.liked) {
-                    SyncService.likeTrack(token, song.toSyncTrack())
+                    SyncService.likeTrack(token, syncTrack(song.id) ?: song.toSyncTrack(artist = ""))
                 } else {
                     SyncService.unlikeTrack(token, song.id)
                 }
             }
-        if (result.isFailure) {
-            if (handleFailure(result.exceptionOrNull())) return
-            val err = result.exceptionOrNull()
-            if (err?.message?.contains("limit reached", ignoreCase = true) == true) {
-                _lastSyncError.value = err.message
-                Timber.w("Like limit reached for ${song.id}")
-                return
-            }
-            markPendingLike(song.id)
-            reportError("Push like failed for ${song.id}", err)
-        } else {
-            clearPendingLike(song.id)
+        val settled = isSettled(result, "Push like failed for ${song.id}")
+        if (settled) {
+            pendingLikes.remove(song.id)
+        } else if (isLoggedIn) {
+            pendingLikes.add(song.id)
         }
-    }
-
-    private suspend fun pushHistory(songId: String) {
-        val token = authRepository.getToken() ?: return
-        val song = database.songEntity(songId) ?: return
-        val result =
-            retryNetwork {
-                SyncService.addHistory(token, song.toSyncTrack(), LocalDateTime.now().toString())
-            }
-        if (result.isFailure) {
-            if (handleFailure(result.exceptionOrNull())) return
-            reportError("Push history failed for $songId", result.exceptionOrNull())
-        }
+        return settled
     }
 
     private suspend fun pushRecentlyPlayed(entry: RecentlyPlayedEntity) {
@@ -654,7 +769,7 @@ class SyncRepository @Inject constructor(
                     sourceId = entry.sourceId,
                     sourceName = entry.sourceName,
                     sourceThumbnail = entry.sourceThumbnail,
-                    playedAt = LocalDateTime.now().toString(),
+                    playedAt = Instant.now().toString(),
                 )
             }
         if (result.isFailure) {
@@ -665,126 +780,49 @@ class SyncRepository @Inject constructor(
         }
     }
 
-    private suspend fun pushPlaylist(playlist: PlaylistEntity) {
-        val token = authRepository.getToken() ?: return
-        val serverId = _serverPlaylistIds.value[playlist.id]
-        if (serverId != null) {
-            val result = retryNetwork { SyncService.renamePlaylist(token, serverId, playlist.name) }
-            if (result.isFailure) {
-                if (handleFailure(result.exceptionOrNull())) return
-                reportError("Push playlist failed for ${playlist.id}", result.exceptionOrNull())
-            }
-            return
-        }
-        val created = retryNetwork { SyncService.createPlaylist(token, playlist.name, playlist.isCollaborative) }
-        if (created.isFailure) {
-            if (handleFailure(created.exceptionOrNull())) return
-            val err = created.exceptionOrNull()
-            if (err?.message?.contains("limit reached", ignoreCase = true) == true) {
-                _lastSyncError.value = err.message
-                Timber.w("Playlist sync limit reached for ${playlist.id}")
-                return
-            }
-            reportError("Create playlist failed for ${playlist.id}", err)
-            return
-        }
-        savePlaylistMapping(playlist.id, created.getOrThrow().id)
-        pushPlaylistSongs(token, playlist.id, created.getOrThrow().id)
-    }
-
-    private suspend fun pushPlaylistSongs(token: String, localId: String, serverId: String) {
-        val songIds = database.playlistSongIds(localId)
-        for (songId in songIds) {
-            val song = database.songEntity(songId) ?: continue
-            val result =
+    /**
+     * Creates the playlist on the server, or updates its name and Blend state.
+     * Songs of a new playlist are queued for [sendPendingTrackAdds]. Returns false
+     * when it should be sent again later. Call with [playlistMutex] held.
+     */
+    private suspend fun pushPlaylist(token: String, playlist: PlaylistEntity): Boolean {
+        val serverId = serverIdOrNull(playlist.id)
+        val result: Result<*> =
+            if (serverId != null) {
                 retryNetwork {
-                    SyncService.addPlaylistTrack(token, serverId, song.toSyncTrack())
+                    SyncService.updatePlaylist(
+                        token,
+                        serverId,
+                        name = playlist.name,
+                        isCollaborative = true.takeIf { playlist.isCollaborative },
+                    )
                 }
-            if (result.isFailure) {
-                if (handleFailure(result.exceptionOrNull())) return
-                val err = result.exceptionOrNull()
-                if (err?.message?.contains("limit reached", ignoreCase = true) == true) {
-                    _lastSyncError.value = err.message
-                    Timber.w("Playlist track limit reached for $serverId")
-                    return
-                }
-                reportError("Push playlist song failed for $songId", err)
+            } else {
+                // Deleted again before it was ever sent.
+                if (playlist.id !in pendingPlaylists) return true
+                retryNetwork { SyncService.createPlaylist(token, playlist.name, playlist.isCollaborative) }
+                    .onSuccess { created ->
+                        savePlaylistMapping(playlist.id, created.id)
+                        val songKeys = database.playlistSongIds(playlist.id).map { trackKey(playlist.id, it) }
+                        pendingTrackAdds.change { it + songKeys }
+                    }
             }
-        }
+        val settled = isSettled(result, "Push playlist failed for ${playlist.id}")
+        if (settled) pendingPlaylists.remove(playlist.id)
+        return settled
     }
 
-    private suspend fun pushPlaylistTrackAdded(playlistId: String, songId: String) {
-        val token = authRepository.getToken() ?: return
-        // Same joined-Blend gap as covers: no mapping entry, so use the id itself
-        // (joined Blends store the server id locally). Previously silently dropped.
-        val serverId = _serverPlaylistIds.value[playlistId] ?: playlistId
-        val song = database.songEntity(songId) ?: return
-        // Forward the LOCAL position so the server order matches what the user
-        // sees (Top/bottom setting). Previously always appended → order diverged.
-        val position = database.playlistTrackPosition(playlistId, songId)
-        val result =
-            retryNetwork {
-                SyncService.addPlaylistTrack(token, serverId, song.toSyncTrack(), position)
-            }
-        if (result.isFailure) {
-            if (handleFailure(result.exceptionOrNull())) return
-            val err = result.exceptionOrNull()
-            if (err?.message?.contains("limit reached", ignoreCase = true) == true) {
-                _lastSyncError.value = err.message
-                Timber.w("Playlist track limit reached for $serverId")
-                return
-            }
-            reportError("Push playlist track failed for $songId", err)
-        }
+    private fun markPlaylistDeleted(localId: String) {
+        val serverId = serverIdOrNull(localId) ?: return
+        deletedPlaylists.add(serverId)
+        pendingPlaylistDeletes.add(serverId)
+        scope.launch { removePlaylistMapping(localId) }
     }
 
-    private suspend fun pushPlaylistTrackRemoved(playlistId: String, songId: String) {
-        val token = authRepository.getToken() ?: return
-        val serverId = _serverPlaylistIds.value[playlistId] ?: return
-        val result =
-            retryNetwork {
-                SyncService.removePlaylistTrack(token, serverId, songId)
-            }
-        if (result.isFailure) {
-            if (handleFailure(result.exceptionOrNull())) return
-            val msg = result.exceptionOrNull()?.message ?: ""
-            if (msg.contains("not found", ignoreCase = true)) {
-                clearPendingPlaylistTrackRemove(playlistId, songId)
-                return
-            }
-            markPendingPlaylistTrackRemove(playlistId, songId)
-            reportError("Remove playlist track failed for $songId", result.exceptionOrNull())
-        } else {
-            clearPendingPlaylistTrackRemove(playlistId, songId)
-        }
-    }
-
-    private suspend fun pushPlaylistDeleted(playlist: PlaylistEntity) {
-        val token = authRepository.getToken() ?: return
-        val serverId = _serverPlaylistIds.value[playlist.id] ?: return
-        val result = retryNetwork { SyncService.deletePlaylist(token, serverId) }
-        if (result.isFailure) {
-            if (handleFailure(result.exceptionOrNull())) return
-            // The server row is already gone (deleted on another device, or a
-            // stale mapping after a reinstall): drop the dead mapping instead of
-            // failing every future edit of this orphaned local copy.
-            val error = result.exceptionOrNull()
-            if (error?.message?.contains("not found", ignoreCase = true) == true) {
-                removePlaylistMapping(playlist.id)
-                addDeletedTombstone(serverId)
-                // Still free a slot — prompt to sync a local playlist.
-                val unsynced = getUnsyncedPlaylists()
-                if (unsynced.isNotEmpty()) _playlistSlotFreed.tryEmit(unsynced)
-                return
-            }
-            reportError("Delete playlist failed for ${playlist.id}", error)
-            return
-        }
-        removePlaylistMapping(playlist.id)
-        addDeletedTombstone(serverId)
-        // Slot freed — prompt user to promote a local playlist.
-        val unsynced = getUnsyncedPlaylists()
-        if (unsynced.isNotEmpty()) _playlistSlotFreed.tryEmit(unsynced)
+    private fun dropPendingTracks(playlistId: String) {
+        val ofPlaylist = { key: String -> key.substringBefore('|') == playlistId }
+        pendingTrackAdds.change { keys -> keys.filterNot(ofPlaylist).toSet() }
+        pendingTrackRemoves.change { keys -> keys.filterNot(ofPlaylist).toSet() }
     }
 
     fun playlistCoverChanged(playlistId: String, coverUrl: String) {
@@ -795,7 +833,7 @@ class SyncRepository @Inject constructor(
         val token = authRepository.getToken() ?: return
         // Joined Blends store the server id locally but never got a mapping entry —
         // fall back to the id itself instead of silently dropping the push.
-        val serverId = _serverPlaylistIds.value[playlistId] ?: playlistId
+        val serverId = serverIdOrNull(playlistId) ?: playlistId
         val result = retryNetwork { SyncService.updatePlaylist(token, serverId, coverUrl = coverUrl) }
         if (result.isFailure) {
             if (handleFailure(result.exceptionOrNull())) return
@@ -811,7 +849,7 @@ class SyncRepository @Inject constructor(
         val token = authRepository.getToken() ?: return Result.failure(Exception("Not logged in"))
         // Callers pass the LOCAL id; the backends only know the SERVER id.
         // Joined Blends use the server id locally already, so passthrough is safe.
-        val serverId = _serverPlaylistIds.value[playlistId] ?: playlistId
+        val serverId = serverIdOrNull(playlistId) ?: playlistId
         // All Blend data lives on the primary backend. The blend backend is an
         // empty spare until replication exists — main first, blend as fallback.
         val primary = SyncService.getCollaborators(token, serverId)
@@ -823,53 +861,36 @@ class SyncRepository @Inject constructor(
     /** Owner removes a member, or a member leaves (self). Server enforces owner-or-self. */
     suspend fun removeBlendMember(playlistId: String, targetUserId: String): Result<Unit> {
         val token = authRepository.getToken() ?: return Result.failure(Exception("Not logged in"))
-        val serverId = _serverPlaylistIds.value[playlistId] ?: playlistId
+        val serverId = serverIdOrNull(playlistId) ?: playlistId
         return SyncService.removeCollaborator(token, serverId, targetUserId)
     }
 
     private suspend fun pushMakeBlend(playlistId: String) {
-        val token = authRepository.getToken() ?: return
-        val serverId = _serverPlaylistIds.value[playlistId]
-        if (serverId != null) {
-            val result = retryNetwork { SyncService.updatePlaylist(token, serverId, isCollaborative = true) }
-            if (result.isFailure) {
-                if (handleFailure(result.exceptionOrNull())) return
-                reportError("Make Blend failed for $playlistId", result.exceptionOrNull())
-            }
-        } else {
-            // Not yet synced — fetch local and push as new Blend
-            val playlist = database.playlist(playlistId).first()?.playlist ?: return
-            pushPlaylist(playlist.copy(isCollaborative = true))
-        }
+        val playlist = database.playlist(playlistId).first()?.playlist ?: return
+        queuePlaylist(playlist.copy(isCollaborative = true))
     }
 
     /** Promote a local-only playlist into the freed sync slot. */
-    fun promoteLocalPlaylist(playlist: PlaylistEntity) {
-        scope.launch { pushPlaylist(playlist) }
-    }
+    fun promoteLocalPlaylist(playlist: PlaylistEntity) = queuePlaylist(playlist)
 
     // ===== Playlist id mapping (local "LP..." id <-> server uuid) =====
 
     private suspend fun savePlaylistMapping(localId: String, serverId: String) {
-        val updated = _serverPlaylistIds.value + (localId to serverId)
-        _serverPlaylistIds.value = updated
-        context.safeDataStoreEdit { it[PLAYLIST_MAP_KEY] = mapToJson(updated) }
+        _serverPlaylistIds.update { it + (localId to serverId) }
+        context.safeDataStoreEdit { it[PLAYLIST_MAP_KEY] = mapToJson(_serverPlaylistIds.value) }
     }
 
     private suspend fun removePlaylistMapping(localId: String) {
-        val updated = _serverPlaylistIds.value - localId
-        _serverPlaylistIds.value = updated
-        context.safeDataStoreEdit { it[PLAYLIST_MAP_KEY] = mapToJson(updated) }
+        _serverPlaylistIds.update { it - localId }
+        context.safeDataStoreEdit { it[PLAYLIST_MAP_KEY] = mapToJson(_serverPlaylistIds.value) }
     }
 
-    private suspend fun addDeletedTombstone(serverId: String) {
-        val updated = _deletedServerPlaylistIds.value + serverId
-        _deletedServerPlaylistIds.value = updated
-        context.safeDataStoreEdit { it[DELETED_PLAYLISTS_KEY] = setIdToJson(updated) }
-    }
-
-    /** Server id of a synced playlist, or null when the playlist is not synced yet. */
-    fun serverIdFor(localPlaylistId: String): String? = _serverPlaylistIds.value[localPlaylistId]
+    /**
+     * Server id of a playlist, or null when it is not synced yet. Joined Blends are
+     * stored under their server id, while ids made on this device start with "LP".
+     */
+    private fun serverIdOrNull(playlistId: String): String? =
+        _serverPlaylistIds.value[playlistId] ?: playlistId.takeUnless { it.startsWith("LP") }
 
     /** Whether the user is signed in to a Soundsphere account. */
     val isLoggedIn: Boolean
@@ -877,54 +898,38 @@ class SyncRepository @Inject constructor(
 
     /**
      * Gets the server-side share token for a synced playlist, creating it on
-     * first share (idempotent). Fails when the user isn't signed in or the
-     * playlist isn't synced to the server yet.
+     * first share (idempotent). A playlist that isn't on the server yet is sent
+     * there first. Fails when the user isn't signed in or the server refuses it.
      */
     suspend fun getPlaylistShareToken(localPlaylistId: String): Result<String> {
-        val token = authRepository.getToken() ?: return Result.failure(Exception("Not signed in"))
-        val serverId = serverIdFor(localPlaylistId) ?: return Result.failure(Exception("Playlist not synced"))
+        val token = sessionToken() ?: return Result.failure(Exception("Not signed in"))
+        val serverId =
+            serverIdOrNull(localPlaylistId)
+                ?: createForSharing(token, localPlaylistId)
+                ?: return Result.failure(Exception("Playlist not synced"))
         return retryNetwork { SyncService.getShareToken(token, serverId) }
     }
 
-    private suspend fun markPendingLike(songId: String) {
-        val updated = _pendingLikePushes.value + songId
-        _pendingLikePushes.value = updated
-        context.safeDataStoreEdit { it[PENDING_LIKES_KEY] = setIdToJson(updated) }
+    private suspend fun createForSharing(token: String, playlistId: String): String? {
+        val playlist = database.playlist(playlistId).first()?.playlist ?: return null
+        if (playlist.browseId != null) return null
+        playlistMutex.withLock {
+            if (serverIdOrNull(playlistId) == null) {
+                pendingPlaylists.add(playlistId)
+                pushPlaylist(token, playlist)
+            }
+        }
+        launchPlaylistPush { sendPendingTrackAdds(it) }
+        return serverIdOrNull(playlistId)
     }
 
-    private suspend fun clearPendingLike(songId: String) {
-        val updated = _pendingLikePushes.value - songId
-        _pendingLikePushes.value = updated
-        context.safeDataStoreEdit { it[PENDING_LIKES_KEY] = setIdToJson(updated) }
-    }
-
-    private fun pendingPlaylistTrackKey(playlistId: String, songId: String) = "$playlistId|$songId"
-
-    private suspend fun markPendingPlaylistTrackRemove(playlistId: String, songId: String) {
-        val key = pendingPlaylistTrackKey(playlistId, songId)
-        val updated = _pendingPlaylistTrackRemoves.value + key
-        _pendingPlaylistTrackRemoves.value = updated
-        context.safeDataStoreEdit { it[PENDING_PLAYLIST_TRACK_REMOVES_KEY] = setIdToJson(updated) }
-    }
-
-    private suspend fun clearPendingPlaylistTrackRemove(playlistId: String, songId: String) {
-        val key = pendingPlaylistTrackKey(playlistId, songId)
-        val updated = _pendingPlaylistTrackRemoves.value - key
-        _pendingPlaylistTrackRemoves.value = updated
-        context.safeDataStoreEdit { it[PENDING_PLAYLIST_TRACK_REMOVES_KEY] = setIdToJson(updated) }
-    }
+    private fun trackKey(playlistId: String, songId: String) = "$playlistId|$songId"
 
     private suspend fun clearAllSyncState() {
         _serverPlaylistIds.value = emptyMap()
-        _pendingLikePushes.value = emptySet()
-        _deletedServerPlaylistIds.value = emptySet()
-        _pendingPlaylistTrackRemoves.value = emptySet()
-        _notifications.value = emptyList()
         context.safeDataStoreEdit { prefs ->
             prefs.remove(PLAYLIST_MAP_KEY)
-            prefs.remove(PENDING_LIKES_KEY)
-            prefs.remove(DELETED_PLAYLISTS_KEY)
-            prefs.remove(PENDING_PLAYLIST_TRACK_REMOVES_KEY)
+            storedIds.forEach { it.clear(prefs) }
         }
     }
 
@@ -935,9 +940,10 @@ class SyncRepository @Inject constructor(
         while (true) {
             val result = block()
             if (result.isSuccess || attempt >= MAX_RETRIES) return result
-            // A 401 will never succeed by retrying; fail fast and let handleFailure
-            // clear the session instead of waiting out the backoff
-            if (result.exceptionOrNull() is UnauthorizedException) return result
+            // Only connection and server trouble can pass within seconds. A rate
+            // limit lasts longer, and other refusals never change by retrying.
+            val error = result.exceptionOrNull()
+            if (error?.isRetryable() != true || (error as? BackendException)?.code == 429) return result
             attempt++
             delay(RETRY_DELAY_MS * attempt)
         }
@@ -957,11 +963,19 @@ class SyncRepository @Inject constructor(
         _lastSyncError.value = error?.message ?: message
     }
 
-    private fun SongEntity.toSyncTrack(): SyncTrack =
+    /** Song with its artist names; the server shares this data with every user. */
+    private suspend fun syncTrack(songId: String): SyncTrack? {
+        val song = database.song(songId).first() ?: return null
+        val positions = song.artistMaps.associate { it.artistId to it.position }
+        val artist = song.artists.sortedBy { positions[it.id] }.joinToString { it.name }
+        return song.song.toSyncTrack(artist)
+    }
+
+    private fun SongEntity.toSyncTrack(artist: String): SyncTrack =
         SyncTrack(
             id = id,
             title = title,
-            artist = "",
+            artist = artist.take(MAX_ARTIST_LENGTH),
             album = albumName,
             duration = duration.coerceAtLeast(0),
             artworkUrl = thumbnailUrl,
@@ -983,19 +997,6 @@ class SyncRepository @Inject constructor(
             liked = liked,
             likedDate = likedDate,
         )
-
-    private fun parseTimestamp(value: String?): LocalDateTime? {
-        if (value.isNullOrBlank()) return null
-        return try {
-            LocalDateTime.parse(value.replace("Z", ""))
-        } catch (e: Exception) {
-            try {
-                java.time.OffsetDateTime.parse(value).toLocalDateTime()
-            } catch (e2: Exception) {
-                null
-            }
-        }
-    }
 
     private fun mapToJson(map: Map<String, String>): String {
         val obj = JSONObject()
@@ -1023,11 +1024,11 @@ class SyncRepository @Inject constructor(
                     com.soundsphere.music.db.entities.ArtistEntity(
                         id = remote.id,
                         name = remote.name,
-                        bookmarkedAt = parseTimestamp(remote.followedAt) ?: LocalDateTime.now(),
+                        bookmarkedAt = parseServerTimestamp(remote.followedAt) ?: LocalDateTime.now(),
                     ),
                 )
             } else if (local.bookmarkedAt == null) {
-                database.update(local.copy(bookmarkedAt = parseTimestamp(remote.followedAt) ?: LocalDateTime.now()))
+                database.update(local.copy(bookmarkedAt = parseServerTimestamp(remote.followedAt) ?: LocalDateTime.now()))
             }
         }
     }
@@ -1209,9 +1210,8 @@ class SyncRepository @Inject constructor(
         mixSimilar: Boolean = false,
     ): Result<List<SyncTrack>> {
         val token = authRepository.getToken() ?: return Result.failure(Exception("Not signed in"))
-        val result = retryNetwork {
-            SyncService.generateAiPlaylist(token, prompt, count, artist, mixSimilar)
-        }
+        // Not retried: every attempt counts towards the daily limit.
+        val result = SyncService.generateAiPlaylist(token, prompt, count, artist, mixSimilar)
         if (result.isFailure) {
             handleFailure(result.exceptionOrNull())
         }
@@ -1260,9 +1260,25 @@ class SyncRepository @Inject constructor(
         const val MAX_RETRIES = 3
         const val RETRY_DELAY_MS = 1_000L
         const val PLAYLIST_SYNC_LIMIT = 20
+        const val MAX_PENDING_HISTORY = 200
+        const val MAX_ARTIST_LENGTH = 512
         val PLAYLIST_MAP_KEY = stringPreferencesKey("sync_playlist_map")
         val PENDING_LIKES_KEY = stringPreferencesKey("sync_pending_like_pushes")
         val DELETED_PLAYLISTS_KEY = stringPreferencesKey("sync_deleted_playlists")
         val PENDING_PLAYLIST_TRACK_REMOVES_KEY = stringPreferencesKey("sync_pending_playlist_removes")
+        val PENDING_PLAYLISTS_KEY = stringPreferencesKey("sync_pending_playlists")
+        val PENDING_PLAYLIST_DELETES_KEY = stringPreferencesKey("sync_pending_playlist_deletes")
+        val PENDING_PLAYLIST_TRACK_ADDS_KEY = stringPreferencesKey("sync_pending_playlist_adds")
+        val PENDING_HISTORY_KEY = stringPreferencesKey("sync_pending_history")
     }
+}
+
+/** Server times are UTC unless they say otherwise; the app stores local time. */
+internal fun parseServerTimestamp(value: String?, zone: ZoneId = ZoneId.systemDefault()): LocalDateTime? {
+    if (value.isNullOrBlank()) return null
+    val time =
+        runCatching { OffsetDateTime.parse(value) }
+            .recoverCatching { LocalDateTime.parse(value).atOffset(ZoneOffset.UTC) }
+            .getOrNull()
+    return time?.atZoneSameInstant(zone)?.toLocalDateTime()
 }

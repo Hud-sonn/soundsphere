@@ -77,7 +77,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
 
-            <!-- Listen Together invite link -->
+            <!-- Share links and Listen Together invites -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
 
@@ -85,8 +85,11 @@
                 <category android:name="android.intent.category.BROWSABLE" />
 
                 <data android:scheme="https" />
-                <data android:host="metrolist.cc" />
-                <data android:pathPrefix="/listen" />
+                <data android:host="share.soundsphere.name.ng" />
+                <data android:pathPrefix="/p/" />
+                <data android:pathPrefix="/b/" />
+                <data android:pathPrefix="/s/" />
+                <data android:pathPrefix="/l/" />
             </intent-filter>
 
             <!-- Youtube filter -->
@@ -147,7 +150,8 @@
 
             <!-- Soundsphere deep links (custom scheme; works on every flavor/applicationId).
                  soundsphere://p/{token}   -> shared playlist
-                 soundsphere://song/{id}   -> shared song -->
+                 soundsphere://song/{id}   -> shared song
+                 soundsphere://listen?code= -> Listen Together room -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
 

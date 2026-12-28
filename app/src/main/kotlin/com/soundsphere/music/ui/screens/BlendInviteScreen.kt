@@ -65,6 +65,7 @@ import com.soundsphere.music.api.SyncService
 import com.soundsphere.music.ui.component.BlendIcon
 import com.soundsphere.music.ui.component.IconButton
 import com.soundsphere.music.ui.utils.backToMain
+import com.soundsphere.music.utils.playlistInviteUrl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -110,7 +111,7 @@ fun BlendInviteScreen(
     LaunchedEffect(playlistId) {
         refreshMembers()
         withContext(Dispatchers.IO) {
-            shareLink = syncRepository.getPlaylistShareToken(playlistId).getOrNull()
+            shareLink = syncRepository.getPlaylistShareToken(playlistId).getOrNull()?.let(::playlistInviteUrl)
         }
     }
 

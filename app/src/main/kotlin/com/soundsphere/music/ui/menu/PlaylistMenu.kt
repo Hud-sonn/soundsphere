@@ -464,7 +464,8 @@ fun PlaylistMenu(
                                                         )
                                                     },
                                                     onFailure = {
-                                                        "https://music.youtube.com/playlist?list=${playlist.playlist.browseId}"
+                                                        playlist.playlist.shareLink
+                                                            ?: songs.joinToString("\n") { it.song.title }
                                                     },
                                                 )
                                         val intent =

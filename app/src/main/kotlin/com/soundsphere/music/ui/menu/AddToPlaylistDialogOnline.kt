@@ -37,6 +37,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.soundsphere.innertube.YouTube
 import com.soundsphere.innertube.models.SongItem
 import com.soundsphere.music.LocalDatabase
+import com.soundsphere.music.LocalSyncRepository
 import com.soundsphere.music.R
 import com.soundsphere.music.constants.AddToPlaylistSortDescendingKey
 import com.soundsphere.music.constants.AddToPlaylistPosition
@@ -104,6 +105,7 @@ fun AddToPlaylistDialogOnline(
     viewModel: PlaylistsViewModel = hiltViewModel()
 ) {
     val database = LocalDatabase.current
+    val syncRepository = LocalSyncRepository.current
     val coroutineScope = rememberCoroutineScope()
     val viewStateMap = remember { mutableStateMapOf<String, ItemsPage?>() }
     val (addToPlaylistPosition) = rememberEnumPreference(
@@ -332,6 +334,7 @@ fun AddToPlaylistDialogOnline(
                                                                         Timber.tag("Exception").e(e.toString())
                                                                     }
                                                                     database.addSongsToPlaylist(playlist, ids.map { it to null })
+                                                                    syncRepository.playlistTracksAdded(playlist.playlist, ids)
                                                                 }
                                                             }
                                                         }
@@ -460,13 +463,13 @@ fun AddToPlaylistDialogOnline(
                     onClick = {
                         showDuplicateDialog = false
                         coroutineScope.launch(Dispatchers.IO) {
+                            val newIds = songIds!!.filterNot { it in duplicates }
                             database.addSongsToPlaylist(
                                 selectedPlaylist!!,
-                                songIds!!.filter {
-                                    !duplicates.contains(it)
-                                }.map { it to null },
+                                newIds.map { it to null },
                                 prepend = addToPlaylistPosition.prepend,
                             )
+                            syncRepository.playlistTracksAdded(selectedPlaylist!!.playlist, newIds)
                             withContext(Dispatchers.Main) { onDismiss() }
                         }
                     }
@@ -479,6 +482,7 @@ fun AddToPlaylistDialogOnline(
                         showDuplicateDialog = false
                         coroutineScope.launch(Dispatchers.IO) {
                             database.addSongsToPlaylist(selectedPlaylist!!, songIds!!.map { it to null }, prepend = addToPlaylistPosition.prepend)
+                            syncRepository.playlistTracksAdded(selectedPlaylist!!.playlist, songIds!!)
                             withContext(Dispatchers.Main) { onDismiss() }
                         }
                     }
