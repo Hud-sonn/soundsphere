@@ -1,12 +1,6 @@
 package com.soundsphere.music.ui.screens.settings
 
-import android.content.Context
 import android.content.res.Configuration
-import android.graphics.BitmapFactory
-import android.net.Uri
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -15,7 +9,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -48,8 +41,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.ripple
@@ -66,7 +57,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -77,9 +67,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
-import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.request.crossfade
 import com.materialkolor.PaletteStyle
 import com.materialkolor.rememberDynamicColorScheme
 import com.soundsphere.music.LocalPlayerAwareWindowInsets
@@ -93,22 +80,15 @@ import com.soundsphere.music.constants.PureBlackMiniPlayerKey
 import com.soundsphere.music.constants.SelectedThemeColorKey
 import com.soundsphere.music.constants.ThemeVariant
 import com.soundsphere.music.constants.ThemeVariantKey
-import com.soundsphere.music.constants.WallpaperBackgroundKey
-import com.soundsphere.music.constants.WallpaperUriKey
 import com.soundsphere.music.ui.theme.DefaultThemeColor
 import com.soundsphere.music.ui.theme.EarthyDarkColorScheme
 import com.soundsphere.music.ui.theme.EarthyLightColorScheme
 import com.soundsphere.music.ui.theme.LegacyDefaultThemeColor
 import com.soundsphere.music.ui.theme.SoundsphereTheme
-import com.soundsphere.music.ui.theme.extractThemeColor
 import com.soundsphere.music.utils.rememberEnumPreference
 import com.soundsphere.music.utils.rememberPreference
 import com.soundsphere.music.utils.safeDataStoreEdit
-import java.io.File
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import timber.log.Timber
 
 data class ThemePalette(
     val nameRes: Int,
@@ -232,7 +212,6 @@ fun ThemeScreen(
     val (followArtwork) = rememberPreference(DynamicThemeKey, defaultValue = true)
     val (paletteMode, onPaletteModeChange) = rememberEnumPreference(PaletteModeKey, PaletteMode.HAND_PICKED)
     val (themeVariant, onThemeVariantChange) = rememberEnumPreference(ThemeVariantKey, ThemeVariant.EARTHY)
-    val (wallpaperUri, onWallpaperUriChange) = rememberPreference(WallpaperUriKey, "")
 
     // Old installs may still store the crimson default, which renders as Earthy.
     val selectedThemeColor =
@@ -277,8 +256,6 @@ fun ThemeScreen(
             onPaletteModeChange = onPaletteModeChange,
             themeVariant = themeVariant,
             onThemeVariantChange = onThemeVariantChange,
-            wallpaperUri = wallpaperUri,
-            onWallpaperUriChange = onWallpaperUriChange
         )
     } else {
         PortraitThemeLayout(
@@ -293,8 +270,6 @@ fun ThemeScreen(
             onPaletteModeChange = onPaletteModeChange,
             themeVariant = themeVariant,
             onThemeVariantChange = onThemeVariantChange,
-            wallpaperUri = wallpaperUri,
-            onWallpaperUriChange = onWallpaperUriChange
         )
     }
 
@@ -324,8 +299,6 @@ fun PortraitThemeLayout(
     onPaletteModeChange: (PaletteMode) -> Unit,
     themeVariant: ThemeVariant,
     onThemeVariantChange: (ThemeVariant) -> Unit,
-    wallpaperUri: String,
-    onWallpaperUriChange: (String) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -363,8 +336,6 @@ fun PortraitThemeLayout(
             onPaletteModeChange = onPaletteModeChange,
             themeVariant = themeVariant,
             onThemeVariantChange = onThemeVariantChange,
-            wallpaperUri = wallpaperUri,
-            onWallpaperUriChange = onWallpaperUriChange
         )
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -384,8 +355,6 @@ fun LandscapeThemeLayout(
     onPaletteModeChange: (PaletteMode) -> Unit,
     themeVariant: ThemeVariant,
     onThemeVariantChange: (ThemeVariant) -> Unit,
-    wallpaperUri: String,
-    onWallpaperUriChange: (String) -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -434,8 +403,6 @@ fun LandscapeThemeLayout(
                 onPaletteModeChange = onPaletteModeChange,
                 themeVariant = themeVariant,
                 onThemeVariantChange = onThemeVariantChange,
-                wallpaperUri = wallpaperUri,
-                onWallpaperUriChange = onWallpaperUriChange
             )
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -455,8 +422,6 @@ fun ThemeControls(
     onPaletteModeChange: (PaletteMode) -> Unit,
     themeVariant: ThemeVariant,
     onThemeVariantChange: (ThemeVariant) -> Unit,
-    wallpaperUri: String,
-    onWallpaperUriChange: (String) -> Unit
 ) {
     Card(
         modifier = Modifier
@@ -563,18 +528,19 @@ fun ThemeControls(
                     listOf(
                         PaletteMode.HAND_PICKED to R.string.palette_hand_picked,
                         PaletteMode.PRE_SELECTED_COMBOS to R.string.palette_pre_selected,
-                        PaletteMode.AUTO_GENERATED to R.string.palette_auto_generated,
                     ).forEach { (mode, labelRes) ->
                         ThemeVariantChip(
                             label = stringResource(labelRes),
-                            isSelected = paletteMode == mode,
+                            isSelected = mode == paletteMode ||
+                                (mode == PaletteMode.HAND_PICKED && paletteMode == PaletteMode.AUTO_GENERATED),
                             onClick = { onPaletteModeChange(mode) }
                         )
                     }
                 }
 
                 when (paletteMode) {
-                    PaletteMode.HAND_PICKED -> {
+                    // AUTO_GENERATED was the wallpaper picker, which now has its own section.
+                    PaletteMode.HAND_PICKED, PaletteMode.AUTO_GENERATED -> {
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                             contentPadding = PaddingValues(horizontal = 4.dp)
@@ -615,118 +581,13 @@ fun ThemeControls(
                             }
                         }
                     }
-                    
-                    PaletteMode.AUTO_GENERATED -> {
-                        // Wallpaper picker button + description
-                        val context = LocalContext.current
-                        val coroutineScope = rememberCoroutineScope()
-                        val currentWallpaperUri = wallpaperUri
-                        
-                        val wallpaperLauncher = rememberLauncherForActivityResult(
-                            contract = ActivityResultContracts.GetContent()
-                        ) { uri: Uri? ->
-                            uri?.let {
-                                coroutineScope.launch {
-                                    val wallpaper = withContext(Dispatchers.IO) { importWallpaper(context, it) }
-                                    if (wallpaper != null) {
-                                        onWallpaperUriChange(wallpaper.uri)
-                                        onThemeColorChange(wallpaper.themeColor, false)
-                                    } else {
-                                        Toast.makeText(context, R.string.wallpaper_load_failed, Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            }
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            // Wallpaper preview + picker
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { wallpaperLauncher.launch("image/*") },
-                                shape = MaterialTheme.shapes.large,
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                                )
-                            ) {
-                                if (currentWallpaperUri.isNotEmpty()) {
-                                    AsyncImage(
-                                        model = ImageRequest.Builder(context)
-                                            .data(Uri.parse(currentWallpaperUri))
-                                            .crossfade(true)
-                                            .build(),
-                                        contentDescription = null,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(120.dp)
-                                            .clip(MaterialTheme.shapes.large),
-                                        contentScale = ContentScale.Crop
-                                    )
-                                } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(120.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.insert_photo),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(32.dp),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                            Text(
-                                                text = stringResource(R.string.combo_from_wallpaper),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            
-                            Text(
-                                text = stringResource(R.string.auto_generated_description),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-
-                            // Use the picked wallpaper as the whole-app background
-                            if (currentWallpaperUri.isNotEmpty()) {
-                                val (wallpaperBackground, onWallpaperBackgroundChange) =
-                                    rememberPreference(WallpaperBackgroundKey, defaultValue = false)
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.wallpaper_background),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                    )
-                                    androidx.compose.material3.Switch(
-                                        checked = wallpaperBackground,
-                                        onCheckedChange = onWallpaperBackgroundChange,
-                                        thumbContent = {
-                                            Icon(
-                                                painter = painterResource(
-                                                    id = if (wallpaperBackground) R.drawable.check else R.drawable.close
-                                                ),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(SwitchDefaults.IconSize)
-                                            )
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
                 }
             }
+
+            WallpaperSection(
+                pureBlack = pureBlack,
+                onThemeColorChange = { onThemeColorChange(it, false) },
+            )
         }
     }
 }
@@ -1150,47 +1011,4 @@ fun ThemeMockup(
             }
         }
     }
-}
-
-private class ImportedWallpaper(
-    val uri: String,
-    val themeColor: Color,
-)
-
-/** Longest side, in pixels, used when sampling a wallpaper for its theme color. */
-private const val WALLPAPER_SAMPLE_SIZE = 256
-
-/**
- * Copies the picked image into app-private storage, because the picker's URI
- * grant expires with the process, and extracts its theme color.
- *
- * Each pick gets a new file name so Coil, which caches by URI, never shows the
- * previous image. Older copies are removed only once the new one has decoded, so
- * a failed pick keeps the current wallpaper. Does blocking I/O.
- */
-private fun importWallpaper(
-    context: Context,
-    uri: Uri,
-): ImportedWallpaper? {
-    val target = File(context.filesDir, "wallpaper_${System.currentTimeMillis()}.jpg")
-    return runCatching {
-        checkNotNull(context.contentResolver.openInputStream(uri)).use { input ->
-            target.outputStream().use { output -> input.copyTo(output) }
-        }
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(target.path, bounds)
-        val options =
-            BitmapFactory.Options().apply {
-                inSampleSize = (maxOf(bounds.outWidth, bounds.outHeight) / WALLPAPER_SAMPLE_SIZE).coerceAtLeast(1)
-            }
-        val bitmap = checkNotNull(BitmapFactory.decodeFile(target.path, options))
-        val themeColor = bitmap.extractThemeColor()
-        context.filesDir
-            .listFiles { file -> file.name.startsWith("wallpaper_") && file != target }
-            ?.forEach { it.delete() }
-        ImportedWallpaper(Uri.fromFile(target).toString(), themeColor)
-    }.onFailure {
-        Timber.w(it, "Could not import wallpaper")
-        target.delete()
-    }.getOrNull()
 }

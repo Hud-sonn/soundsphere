@@ -5,6 +5,7 @@
 
 package com.soundsphere.music.data
 
+import android.os.SystemClock
 import com.soundsphere.music.BuildConfig
 import timber.log.Timber
 
@@ -15,44 +16,40 @@ import timber.log.Timber
  * `api.soundsphere.name.ng` — and fall back to
  * [BuildConfig.API_FALLBACK_BASE_URL] (the onrender.com host) as soon as a
  * network-level failure proves the primary unreachable. The fallback is
- * sticky until a successful call (see [markSuccess]), which also keeps the
- * app from hammering a dead primary on every request.
+ * used for a few minutes, which keeps the app from waiting on a dead primary
+ * for every request, and then the primary gets another try.
  *
- * Callers: SyncService, AuthService and RenderKeepAliveWorker. Debug builds
+ * Callers: SyncService and AuthService. Debug builds
  * may point the primary at a local dev server via `AUTH_DEV_BASE_URL`; the
  * fallback stays the production onrender host so a dev server that dies
  * never bricks the app.
  */
 object BackendEndpoint {
 
+    /** How long to stay on the fallback before trying the primary again. */
+    internal const val RETRY_PRIMARY_MS = 5 * 60_000L
+
+    internal var clock: () -> Long = SystemClock::elapsedRealtime
+
     @Volatile
-    private var current: String = BuildConfig.API_BASE_URL
+    private var primaryFailedAt: Long? = null
 
     /** The base URL to use for the next request. */
-    fun current(): String = current
+    fun current(): String {
+        val failedAt = primaryFailedAt ?: return BuildConfig.API_BASE_URL
+        if (clock() - failedAt < RETRY_PRIMARY_MS) return fallback()
+        primaryFailedAt = null
+        return BuildConfig.API_BASE_URL
+    }
 
-    /**
-     * The host for the single retry after a network-level failure.
-     *
-     * Callers invoke [markFailure] first, so [current] is already the fallback
-     * by the time this is read; returning the fallback explicitly keeps the
-     * retry target obvious instead of depending on that ordering.
-     */
+    /** The host for the single retry after a network-level failure. */
     fun fallback(): String = BuildConfig.API_FALLBACK_BASE_URL
 
     /** Called when a request fails at the network layer (IOException). */
     fun markFailure() {
-        if (current != BuildConfig.API_FALLBACK_BASE_URL) {
-            Timber.w("BackendEndpoint: primary unreachable, switching to ${BuildConfig.API_FALLBACK_BASE_URL}")
-            current = BuildConfig.API_FALLBACK_BASE_URL
-        }
-    }
-
-    /** Called when a request succeeds; switches back to the primary. */
-    fun markSuccess() {
-        if (current != BuildConfig.API_BASE_URL) {
-            Timber.i("BackendEndpoint: primary reachable again, switching back to ${BuildConfig.API_BASE_URL}")
-            current = BuildConfig.API_BASE_URL
+        if (primaryFailedAt == null) {
+            Timber.w("BackendEndpoint: primary unreachable, using ${fallback()} for a while")
+            primaryFailedAt = clock()
         }
     }
 }

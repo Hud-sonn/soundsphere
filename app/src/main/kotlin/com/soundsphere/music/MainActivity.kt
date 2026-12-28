@@ -90,7 +90,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -173,6 +172,8 @@ import com.soundsphere.music.constants.LastNotifiedUpdateVersionKey
 import com.soundsphere.music.constants.SoundsphereAvatarUrlKey
 import com.soundsphere.music.constants.UseNewMiniPlayerDesignKey
 import com.soundsphere.music.constants.WallpaperBackgroundKey
+import com.soundsphere.music.constants.WallpaperBlurKey
+import com.soundsphere.music.constants.WallpaperDimKey
 import com.soundsphere.music.constants.WallpaperUriKey
 import com.soundsphere.music.constants.SeenAnnouncementIdsKey
 import com.soundsphere.music.db.MusicDatabase
@@ -189,12 +190,16 @@ import com.soundsphere.music.ui.component.AppNavigationBar
 import com.soundsphere.music.ui.component.AppNavigationRail
 import com.soundsphere.music.ui.component.BottomSheetMenu
 import com.soundsphere.music.ui.component.BottomSheetPage
+import com.soundsphere.music.ui.component.DEFAULT_WALLPAPER_BLUR
+import com.soundsphere.music.ui.component.DEFAULT_WALLPAPER_DIM
 import com.soundsphere.music.ui.component.LocalBottomSheetPageState
 import com.soundsphere.music.ui.component.LocalMenuState
+import com.soundsphere.music.ui.component.LocalWallpaperActive
 import com.soundsphere.music.ui.component.SoundsphereSidebar
 import com.soundsphere.music.ui.component.UpdateChangelogSheet
 import com.soundsphere.music.ui.component.UpdateSheetMode
 import com.soundsphere.music.ui.component.AnnouncementSheet
+import com.soundsphere.music.ui.component.WallpaperBackground
 import com.soundsphere.music.ui.component.rememberBottomSheetState
 import com.soundsphere.music.ui.component.shimmer.ShimmerTheme
 import com.soundsphere.music.ui.menu.YouTubeSongMenu
@@ -353,6 +358,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        // Here rather than in onCreate: music keeps the app alive for days, so it
+        // may not be created again before the session needs renewing.
+        syncRepository.refreshSessionIfNeeded()
         // Request notification permission on Android 13+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -495,10 +503,6 @@ class MainActivity : ComponentActivity() {
         // Fetch premium status early so paywalls/locks render correctly
         // on first paint. Best-effort: failure keeps last known (free).
         syncRepository.refreshPremiumStatus()
-
-        // Sliding session: renew the JWT when close to expiry so background
-        // syncs stop wiping the session every 7 days. No-op when fresh.
-        syncRepository.refreshSessionIfExpiring()
 
         handleUpdateChangelogIntent(intent)
         handleAnnouncementIntent(intent)
@@ -782,6 +786,9 @@ class MainActivity : ComponentActivity() {
         val (themeVariant) = rememberEnumPreference(ThemeVariantKey, defaultValue = ThemeVariant.EARTHY)
         val (wallpaperUri) = rememberPreference(WallpaperUriKey, defaultValue = "")
         val (wallpaperBackground) = rememberPreference(WallpaperBackgroundKey, defaultValue = false)
+        val (wallpaperBlur) = rememberPreference(WallpaperBlurKey, defaultValue = DEFAULT_WALLPAPER_BLUR)
+        val (wallpaperDim) = rememberPreference(WallpaperDimKey, defaultValue = DEFAULT_WALLPAPER_DIM)
+        val showWallpaper = wallpaperBackground && wallpaperUri.isNotBlank() && !pureBlack
         val (soundsphereAvatarUrl) = rememberPreference(SoundsphereAvatarUrlKey, defaultValue = "")
 
         val showChangelog = rememberSaveable { mutableStateOf(false) }
@@ -877,27 +884,22 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            CompositionLocalProvider(LocalDensity provides scaledDensity) {
+            CompositionLocalProvider(
+                LocalDensity provides scaledDensity,
+                LocalWallpaperActive provides showWallpaper,
+            ) {
             BoxWithConstraints(
                 modifier =
                     Modifier
                         .fillMaxSize()
                         .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.surface),
             ) {
-                // Whole-app wallpaper background with a scrim in the theme's surface color so
-                // foreground content stays readable on top of the picture.
-                if (wallpaperBackground && wallpaperUri.isNotBlank() && !pureBlack) {
-                    AsyncImage(
-                        model = wallpaperUri,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
+                if (showWallpaper) {
+                    WallpaperBackground(
+                        uri = wallpaperUri,
+                        blur = wallpaperBlur,
+                        dim = wallpaperDim,
                         modifier = Modifier.fillMaxSize(),
-                    )
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)),
                     )
                 }
                 val density = LocalDensity.current
@@ -1450,7 +1452,7 @@ class MainActivity : ComponentActivity() {
                     Scaffold(
                         snackbarHost = { SnackbarHost(snackbarHostState) },
                         containerColor =
-                            if (wallpaperBackground && wallpaperUri.isNotBlank() && !pureBlack) {
+                            if (showWallpaper) {
                                 Color.Transparent
                             } else {
                                 MaterialTheme.colorScheme.background

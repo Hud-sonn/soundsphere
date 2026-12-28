@@ -6,10 +6,10 @@
 package com.soundsphere.music.data
 
 import android.content.Context
-import android.util.Base64
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.soundsphere.music.R
 import com.soundsphere.music.api.AuthService
 import com.soundsphere.music.api.BackendException
 import com.soundsphere.music.api.SyncArtist
@@ -134,43 +134,19 @@ class SyncRepository @Inject constructor(
     }
 
     /**
-     * Sliding session: swap the stored JWT for a fresh one well before it
-     * expires. The token lives 7 days; refreshing once it has <6 days left
-     * means any user who opens the app at least once a week stays signed in
-     * indefinitely instead of being logged out.
+     * Sliding session: swap the stored token for a fresh one once it is a day old,
+     * so anyone who keeps opening the app is never signed out.
      */
-    fun refreshSessionIfExpiring() {
+    fun refreshSessionIfNeeded() {
         scope.launch {
             val token = authRepository.getToken() ?: return@launch
-            if (!tokenExpiringSoon(token)) return@launch
+            if (!shouldRefreshToken(token)) return@launch
             AuthService.refreshSession(token)
-                .onSuccess { authRepository.saveToken(it) }
+                .onSuccess { fresh ->
+                    // The user may have signed out or switched accounts meanwhile.
+                    if (authRepository.getToken() == token) authRepository.saveToken(fresh)
+                }
                 .onFailure { /* keep old token until it truly dies */ }
-        }
-    }
-
-    private fun tokenExpiringSoon(token: String, thresholdHours: Long = 144): Boolean {
-        return try {
-            val parts = token.split(".")
-            if (parts.size != 3) return false
-            // JWT payloads are base64url without padding; pad it back up so the
-            // decoder can't reject the token and silently disable refreshing.
-            val payload = parts[1]
-            val padded = payload + "=".repeat((4 - payload.length % 4) % 4)
-            val json =
-                JSONObject(
-                    String(
-                        Base64.decode(padded, Base64.URL_SAFE or Base64.NO_WRAP),
-                        Charsets.UTF_8,
-                    ),
-                )
-            val expSec = json.optLong("exp", 0)
-            if (expSec == 0L) return false
-            val remainingMs = expSec * 1000 - System.currentTimeMillis()
-            remainingMs > 0 && remainingMs < thresholdHours * 3_600_000L
-        } catch (e: Exception) {
-            Timber.w(e, "Could not read JWT exp; skipping session refresh")
-            false
         }
     }
 
@@ -512,26 +488,37 @@ class SyncRepository @Inject constructor(
     }
 
     private suspend fun sendPendingTrackAdds(token: String): Boolean {
-        for (key in pendingTrackAdds.value) {
-            // Removed again, or its playlist was deleted or full, while this ran.
-            if (key !in pendingTrackAdds) continue
-            val playlistId = key.substringBefore('|')
-            val songId = key.substringAfter('|')
-            // Without a server id the playlist isn't synced; creating it queues all its songs.
-            val serverId = serverIdOrNull(playlistId)
-            val track = syncTrack(songId)
-            if (serverId != null && track != null) {
+        val byPlaylist = pendingTrackAdds.value.groupBy { it.substringBefore('|') }
+        for ((playlistId, keys) in byPlaylist) {
+            for (chunk in keys.chunked(MAX_TRACKS_PER_REQUEST)) {
+                if (!sendTrackAdds(token, playlistId, chunk)) return false
+            }
+        }
+        return true
+    }
+
+    private suspend fun sendTrackAdds(token: String, playlistId: String, chunk: List<String>): Boolean {
+        // Removed again, or its playlist was deleted or full, while this ran.
+        val keys = chunk.filter { it in pendingTrackAdds }
+        // Without a server id the playlist isn't synced; creating it queues all its songs.
+        val serverId = serverIdOrNull(playlistId)
+        val tracks =
+            keys.mapNotNull { key ->
+                val songId = key.substringAfter('|')
                 // Forward the LOCAL position so the server order matches what the
                 // user sees (Top/bottom setting).
-                val position = database.playlistTrackPosition(playlistId, songId)
-                val result = retryNetwork { SyncService.addPlaylistTrack(token, serverId, track, position) }
-                if (!isSettled(result, "Push playlist track failed for $songId")) return false
-                if (result.exceptionOrNull()?.message?.contains("limit reached", ignoreCase = true) == true) {
-                    dropPendingTracks(playlistId)
-                }
+                syncTrack(songId)?.let { it to database.playlistTrackPosition(playlistId, songId) }
             }
-            pendingTrackAdds.remove(key)
+        if (serverId != null && tracks.isNotEmpty()) {
+            val result = retryNetwork { SyncService.addPlaylistTracks(token, serverId, tracks) }
+            if (!isSettled(result, "Push playlist songs failed for $playlistId")) return false
+            if (result.isFailure || result.getOrDefault(0) > 0) {
+                // The playlist is gone or full, so the rest can't be added either.
+                if (result.isSuccess) _lastSyncError.value = context.getString(R.string.playlist_sync_songs_limit)
+                dropPendingAdds(playlistId)
+            }
         }
+        pendingTrackAdds.remove(*keys.toTypedArray())
         return true
     }
 
@@ -820,10 +807,12 @@ class SyncRepository @Inject constructor(
     }
 
     private fun dropPendingTracks(playlistId: String) {
-        val ofPlaylist = { key: String -> key.substringBefore('|') == playlistId }
-        pendingTrackAdds.change { keys -> keys.filterNot(ofPlaylist).toSet() }
-        pendingTrackRemoves.change { keys -> keys.filterNot(ofPlaylist).toSet() }
+        dropPendingAdds(playlistId)
+        pendingTrackRemoves.change { keys -> keys.filterNot { it.substringBefore('|') == playlistId }.toSet() }
     }
+
+    private fun dropPendingAdds(playlistId: String) =
+        pendingTrackAdds.change { keys -> keys.filterNot { it.substringBefore('|') == playlistId }.toSet() }
 
     fun playlistCoverChanged(playlistId: String, coverUrl: String) {
         scope.launch { pushPlaylistCover(playlistId, coverUrl) }
@@ -1262,6 +1251,7 @@ class SyncRepository @Inject constructor(
         const val PLAYLIST_SYNC_LIMIT = 20
         const val MAX_PENDING_HISTORY = 200
         const val MAX_ARTIST_LENGTH = 512
+        const val MAX_TRACKS_PER_REQUEST = 100
         val PLAYLIST_MAP_KEY = stringPreferencesKey("sync_playlist_map")
         val PENDING_LIKES_KEY = stringPreferencesKey("sync_pending_like_pushes")
         val DELETED_PLAYLISTS_KEY = stringPreferencesKey("sync_deleted_playlists")
@@ -1271,6 +1261,22 @@ class SyncRepository @Inject constructor(
         val PENDING_PLAYLIST_TRACK_ADDS_KEY = stringPreferencesKey("sync_pending_playlist_adds")
         val PENDING_HISTORY_KEY = stringPreferencesKey("sync_pending_history")
     }
+}
+
+/**
+ * Whether a session token should be swapped for a fresh one: a day after it was
+ * issued, or, for older tokens that don't say when that was, in their last 6 days.
+ */
+internal fun shouldRefreshToken(token: String, nowSeconds: Long = Instant.now().epochSecond): Boolean {
+    val claims =
+        runCatching {
+            JSONObject(String(java.util.Base64.getUrlDecoder().decode(token.split(".")[1])))
+        }.getOrNull() ?: return false
+    val expires = claims.optLong("exp")
+    if (expires <= nowSeconds) return false
+    val issued = claims.optLong("iat")
+    val day = 86_400L
+    return if (issued > 0) nowSeconds - issued > day else expires - nowSeconds < 6 * day
 }
 
 /** Server times are UTC unless they say otherwise; the app stores local time. */

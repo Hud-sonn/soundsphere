@@ -124,6 +124,7 @@ import com.soundsphere.music.ui.component.HideOnScrollFAB
 import com.soundsphere.music.ui.component.LocalMenuState
 import com.soundsphere.music.ui.component.NavigationTitle
 import com.soundsphere.music.ui.component.YouTubeListItem
+import com.soundsphere.music.ui.component.screenBackgroundColor
 import com.soundsphere.music.ui.component.shimmer.ListItemPlaceHolder
 import com.soundsphere.music.ui.component.shimmer.ShimmerHost
 import com.soundsphere.music.ui.menu.YouTubeAlbumMenu
@@ -524,7 +525,7 @@ fun OnlineSearchResult(
         modifier =
             Modifier
                 .fillMaxSize()
-                .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.background)
+                .background(screenBackgroundColor(pureBlack))
                 .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
     ) {
         // Google-style SearchBar with Material 3 design

@@ -45,28 +45,50 @@ class AuthRepository @Inject constructor(
     private companion object {
         const val KEY_TOKEN = "auth_token"
         const val PREFS_NAME = "soundsphere_auth"
+        const val KEYSTORE_ATTEMPTS = 3
+        const val KEYSTORE_RETRY_MS = 100L
 
         fun createEncryptedPrefs(context: Context): SharedPreferences {
-            return try {
-                val masterKey = MasterKey.Builder(context)
-                    .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                    .build()
-                EncryptedSharedPreferences.create(
-                    context,
-                    PREFS_NAME,
-                    masterKey,
-                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-                )
-            } catch (e: Exception) {
-                // Android Keystore initialization can fail on some OEM devices
-                // (e.g. certain Tecno family devices). A plain prefs fallback keeps
-                // the app usable — degraded security on that one device beats a
-                // permanently bricked cold start. Log it so the fallback is visible
-                // if it ever triggers for a real user.
-                Timber.w(e, "EncryptedSharedPreferences unavailable; falling back to plain SharedPreferences")
-                context.getSharedPreferences("${PREFS_NAME}_fallback", Context.MODE_PRIVATE)
+            val fallback = context.getSharedPreferences("${PREFS_NAME}_fallback", Context.MODE_PRIVATE)
+            val encrypted = openEncryptedPrefs(context) ?: return fallback
+            // A sign-in saved while the Keystore was unavailable would otherwise be
+            // lost, signing the user out, as soon as the Keystore works again.
+            fallback.getString(KEY_TOKEN, null)?.let { token ->
+                encrypted.edit().putString(KEY_TOKEN, token).commit()
+                fallback.edit().remove(KEY_TOKEN).apply()
             }
+            return encrypted
+        }
+
+        /**
+         * Android Keystore fails permanently on some OEM devices (e.g. certain Tecno
+         * family devices) and briefly on others, so it gets a few tries. A plain
+         * prefs fallback keeps the app usable: degraded security on that one device
+         * beats a permanently bricked cold start.
+         */
+        private fun openEncryptedPrefs(context: Context): SharedPreferences? {
+            repeat(KEYSTORE_ATTEMPTS) { attempt ->
+                try {
+                    return createKeystorePrefs(context)
+                } catch (e: Exception) {
+                    Timber.w(e, "EncryptedSharedPreferences unavailable (attempt ${attempt + 1})")
+                    if (attempt < KEYSTORE_ATTEMPTS - 1) Thread.sleep(KEYSTORE_RETRY_MS)
+                }
+            }
+            return null
+        }
+
+        private fun createKeystorePrefs(context: Context): SharedPreferences {
+            val masterKey = MasterKey.Builder(context)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build()
+            return EncryptedSharedPreferences.create(
+                context,
+                PREFS_NAME,
+                masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+            )
         }
     }
 }

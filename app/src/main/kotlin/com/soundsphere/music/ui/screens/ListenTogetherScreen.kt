@@ -99,6 +99,7 @@ import com.soundsphere.music.listentogether.SuggestionReceivedPayload
 import com.soundsphere.music.listentogether.UserInfo
 import com.soundsphere.music.ui.component.DefaultDialog
 import com.soundsphere.music.ui.component.IconButton
+import com.soundsphere.music.ui.component.screenBackgroundColor
 import com.soundsphere.music.ui.utils.backToMain
 import com.soundsphere.music.utils.listenInviteUrl
 import com.soundsphere.music.utils.rememberPreference
@@ -240,7 +241,7 @@ fun ListenTogetherScreen(
         modifier =
             Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .background(screenBackgroundColor())
                 .imePadding(),
         contentPadding =
             PaddingValues(

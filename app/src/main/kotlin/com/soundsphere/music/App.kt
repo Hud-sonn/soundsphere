@@ -11,6 +11,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
 import android.widget.Toast
+import androidx.work.WorkManager
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -32,7 +33,6 @@ import com.soundsphere.music.extensions.toEnum
 import com.soundsphere.music.extensions.toInetSocketAddress
 import com.soundsphere.music.utils.CrashHandler
 import com.soundsphere.music.utils.MessageService
-import com.soundsphere.music.utils.RenderKeepAliveWorker
 import com.soundsphere.music.utils.YTPlayerUtils
 import com.soundsphere.music.utils.cipher.CipherDeobfuscator
 import com.soundsphere.music.utils.dataStore
@@ -69,12 +69,18 @@ class App :
     override fun onCreate() {
         super.onCreate()
 
+        // The crash screen runs in its own process and needs none of the setup below.
+        // Skipping it, and the handler, keeps the screen working when the setup is
+        // what crashed, and stops it from reopening itself forever.
+        if (CrashHandler.isCrashProcess()) return
+
         // Install crash handler first
         CrashHandler.install(this)
 
-        // Keep the Render-hosted backend awake so first login/sync isn't slow.
+        // Versions up to 1.2.3 woke the phone every 15 minutes to keep the server
+        // awake. A Cloudflare timer does that now, so drop the leftover job.
         applicationScope.launch(Dispatchers.IO) {
-            RenderKeepAliveWorker.schedule(this@App)
+            WorkManager.getInstance(this@App).cancelUniqueWork("RenderKeepAlive")
         }
 
         // preferencesDataStore uses filesDir/datastore; proactive mkdir reduces failures on odd ROM states

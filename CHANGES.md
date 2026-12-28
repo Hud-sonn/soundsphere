@@ -9,24 +9,35 @@ recorded here before the task is marked done — a short, concrete bullet
 with the area, what changed, and push status (`pushed` / `local`).
 Newest date block goes on top.
 
-### 2026-12-28 — Full project audit (local, NOT pushed)
-- `docs(audit): backend, app, UI and feature review` (local) — findings and a staged fix plan written to `IMPROVEMENT_AUDIT.md` in the private `soundsphere-backend` repo.
-- `fix(backend): Stage 1 hardening` (local, `soundsphere-backend`) — internal docs need `DOCS_PASSWORD`, stricter input checks, sessions end on password reset, account limits enforced on every route, dependencies upgraded, 15 regression tests in `tests/`.
-- `chore(premium): switched off` (local) — backend `PREMIUM_ENABLED` defaults to false (everyone free tier, Paystack routes not mounted). App: Smart Shuffle no longer needs premium while `PAYMENTS_ENABLED` is false.
-- `fix(theme): theme page layout` (local) — page scrolls below the top bar, modes have labels, palette tabs wrap, landscape preview fits.
-- `fix(theme): theme switching` (local) — "Earthy" and "Match song artwork" are separate choices, combos use their second color, related settings save together, wallpaper import runs off the main thread. Removed the unused `comboAccentColor` preference.
-- `fix(theme): readable colors` (local) — lighter Earthy dark `primary`, sign-in button uses `onPrimary`, wallpaper scrim follows light/dark, status bar icons no longer stay dark after starting in dark mode.
-- `fix(ui): announcement sheet` (local) — closing one announcement no longer leaves an invisible sheet blocking the app when more are unread.
-- `fix(shortcuts): Search and Library` (local) — launcher shortcuts opened the wrong tabs.
-- `fix(backup): exclude login data` (local) — saved login stays out of backups and transfers; the settings store stays out of cloud backups.
-- `docs: remove user data` (local) — user emails and IPs removed from `KNOWN_ISSUES.md` and the HTML docs.
-- `fix(sync): keep offline changes` (local) — playlists, renames, deletions, song adds/removals, plays and likes that can't be sent are saved and sent on the next app start or sign-in.
-- `fix(sync): artist names, times and retries` (local) — songs are sent with their artists, play and like times keep their timezone, missing values no longer become the text "null", and refused requests are not repeated. AI playlist requests are never sent twice.
-- `fix(sync): add-to-playlist everywhere` (local) — songs added from online results, imports and Android Auto now sync, and a new playlist no longer misses its first sync when the dialog closes early.
-- `fix(share): links` (local) — Blend invites send a real link, share links open in the app, and Listen Together invites use `share.soundsphere.name.ng/l/<code>` instead of `metrolist.cc`. Deploy the backend and `share-redirect-worker.js` before releasing this.
-- `fix(downloads): expired links` (local) — download links are reused only until they expire.
-- `chore(sync): notification polling removed` (local) — the app no longer asks for notifications every 30 seconds, since nothing showed them.
-- `fix(backend): sharing, likes and login` (local, `soundsphere-backend`) — shared playlist pages show their songs, `/b/` and `/l/` pages and `assetlinks.json` added, blank artists never overwrite real ones, all likes are returned, email capitals no longer block login, sign-up cleanup searches every user.
+### 2026-12-28 — v1.2.4: audit fixes, longer sessions, wallpaper (pushed)
+- `docs(audit): backend, app, UI and feature review` (pushed) — findings and a staged fix plan written to `IMPROVEMENT_AUDIT.md` in the private `soundsphere-backend` repo.
+- `fix(backend): Stage 1 hardening` (pushed, `soundsphere-backend`) — internal docs need `DOCS_PASSWORD`, stricter input checks, sessions end on password reset, account limits enforced on every route, dependencies upgraded, 15 regression tests in `tests/`.
+- `chore(premium): switched off` (pushed) — backend `PREMIUM_ENABLED` defaults to false (everyone free tier, Paystack routes not mounted). App: Smart Shuffle no longer needs premium while `PAYMENTS_ENABLED` is false.
+- `fix(theme): theme page layout` (pushed) — page scrolls below the top bar, modes have labels, palette tabs wrap, landscape preview fits.
+- `fix(theme): theme switching` (pushed) — "Earthy" and "Match song artwork" are separate choices, combos use their second color, related settings save together, wallpaper import runs off the main thread. Removed the unused `comboAccentColor` preference.
+- `fix(theme): readable colors` (pushed) — lighter Earthy dark `primary`, sign-in button uses `onPrimary`, wallpaper scrim follows light/dark, status bar icons no longer stay dark after starting in dark mode.
+- `fix(ui): announcement sheet` (pushed) — closing one announcement no longer leaves an invisible sheet blocking the app when more are unread.
+- `fix(shortcuts): Search and Library` (pushed) — launcher shortcuts opened the wrong tabs.
+- `fix(backup): exclude login data` (pushed) — saved login stays out of backups and transfers; the settings store stays out of cloud backups.
+- `docs: remove user data` (pushed) — user emails and IPs removed from `KNOWN_ISSUES.md` and the HTML docs.
+- `fix(sync): keep offline changes` (pushed) — playlists, renames, deletions, song adds/removals, plays and likes that can't be sent are saved and sent on the next app start or sign-in.
+- `fix(sync): artist names, times and retries` (pushed) — songs are sent with their artists, play and like times keep their timezone, missing values no longer become the text "null", and refused requests are not repeated. AI playlist requests are never sent twice.
+- `fix(sync): add-to-playlist everywhere` (pushed) — songs added from online results, imports and Android Auto now sync, and a new playlist no longer misses its first sync when the dialog closes early.
+- `fix(share): links` (pushed) — Blend invites send a real link, share links open in the app, and Listen Together invites use `share.soundsphere.name.ng/l/<code>` instead of `metrolist.cc`. Deploy the backend and `share-redirect-worker.js` before releasing this.
+- `fix(downloads): expired links` (pushed) — download links are reused only until they expire.
+- `chore(sync): notification polling removed` (pushed) — the app no longer asks for notifications every 30 seconds, since nothing showed them.
+- `fix(backend): sharing, likes and login` (pushed, `soundsphere-backend`) — shared playlist pages show their songs, `/b/` and `/l/` pages and `assetlinks.json` added, blank artists never overwrite real ones, all likes are returned, email capitals no longer block login, sign-up cleanup searches every user.
+- `feat(theme): wallpaper section` (pushed) — the wallpaper has its own section on the theme page with a live preview, blur and brightness sliders, "Use its colors" and Remove. It uses the system photo picker and shows behind Search and Listen Together too. The "Auto-generated" palette tab moved here.
+- `fix(theme): missing wallpaper` (pushed) — the picture no longer fails to appear on some launches.
+- `fix(auth): sessions` (pushed) — sign-ins last 90 days instead of 7, the app renews them when opened, and a sign-in saved while the phone's secure storage was failing is kept. Render's `JWT_EXPIRE_MINUTES` must be changed to 129600.
+- `feat(crash): send report` (pushed) — the crash screen can send the report when the user taps the button. It no longer loops when the app crashes during start.
+- `perf(sync): bulk playlist songs` (pushed) — songs are added up to 100 per request.
+- `fix(network): server failover` (pushed) — the app goes back to the main server after 5 minutes instead of flipping on every ping.
+- `chore(battery): keep-alive removed` (pushed) — phones no longer wake every 15 minutes to ping the server. A timer in `share-redirect-worker.js` does it.
+- `perf(backend): Stage 3` (pushed, `soundsphere-backend`) — slow queries no longer block other requests, AI playlists search in parallel, new releases cover 30 days, failed history rows are retried singly, cleaner error log, 36 tests with CI.
+- `fix(listen): server` (pushed, `soundsphere-listen`) — removed the public `/uas` page, room state is saved every 2 minutes.
+- `chore(website): link previews` (pushed) — description and preview tags added, icon shrunk from 618 KB to 32 KB.
+- `chore(release): version 1.2.4` (pushed) — `versionCode` 14.
 
 ### 2026-10-24 — Listen Together protocol ownership, suggestion feedback, paywall switch
 - `verify(ci): app batch compiles clean` (green) — `Build APKs` run `40100021455` passed for release (foss/gms) and debug (foss/gms); `Quick Test Build` `40100021438` passed. This is the first real compile of the session's app work, so the suggestion notifications, `PAYMENTS_ENABLED` gating, and the vendored proto are verified building.

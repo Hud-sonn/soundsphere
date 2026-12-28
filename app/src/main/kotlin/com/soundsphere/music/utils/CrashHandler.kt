@@ -5,12 +5,14 @@
 
 package com.soundsphere.music.utils
 
+import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import com.soundsphere.music.BuildConfig
 import com.soundsphere.music.ui.screens.CrashActivity
 import timber.log.Timber
+import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
 import kotlin.system.exitProcess
@@ -30,6 +32,9 @@ class CrashHandler private constructor(
             // Launch crash activity
             val intent = Intent(applicationContext, CrashActivity::class.java).apply {
                 putExtra(EXTRA_CRASH_LOG, crashLog)
+                putExtra(EXTRA_EXCEPTION, throwable.javaClass.name)
+                putExtra(EXTRA_MESSAGE, throwable.message)
+                putExtra(EXTRA_THREAD, thread.name)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             }
             applicationContext.startActivity(intent)
@@ -68,6 +73,22 @@ class CrashHandler private constructor(
 
     companion object {
         const val EXTRA_CRASH_LOG = "crash_log"
+        const val EXTRA_EXCEPTION = "crash_exception"
+        const val EXTRA_MESSAGE = "crash_message"
+        const val EXTRA_THREAD = "crash_thread"
+
+        /** Matches android:process of CrashActivity in the manifest. */
+        private const val CRASH_PROCESS_SUFFIX = ":crash"
+
+        fun isCrashProcess(): Boolean {
+            val name =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    Application.getProcessName()
+                } else {
+                    runCatching { File("/proc/self/cmdline").readText().trim('\u0000') }.getOrDefault("")
+                }
+            return name.endsWith(CRASH_PROCESS_SUFFIX)
+        }
 
         fun install(context: Context) {
             val handler = CrashHandler(context.applicationContext)

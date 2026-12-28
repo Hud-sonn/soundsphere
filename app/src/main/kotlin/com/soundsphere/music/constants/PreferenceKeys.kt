@@ -48,6 +48,8 @@ enum class ThemeVariant(val value: String) {
 
 val WallpaperUriKey = stringPreferencesKey("wallpaperUri")
 val WallpaperBackgroundKey = booleanPreferencesKey("wallpaperBackground")
+val WallpaperBlurKey = floatPreferencesKey("wallpaperBlur")
+val WallpaperDimKey = floatPreferencesKey("wallpaperDim")
 
 val DensityScaleKey = floatPreferencesKey("density_scale_factor")
 val CustomDensityScaleKey = floatPreferencesKey("custom_density_scale_value")

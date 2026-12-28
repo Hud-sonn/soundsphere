@@ -643,6 +643,7 @@
     <string name="playlist_created_locally">Playlist created locally — YouTube sync failed</string>
     <string name="playlist_sync_limit_title">Sync limit reached</string>
     <string name="playlist_sync_limit_message">You have 20 synced playlists — the maximum for your account. This new playlist will stay on this device only and won\'t sync. Delete a synced playlist to free a slot. Create it locally anyway?</string>
+    <string name="playlist_sync_songs_limit">This playlist reached its song limit, so the newest songs stay on this device only.</string>
     <string name="playlist_sync_limit_keep_local">Keep local</string>
     <string name="playlist_sync_limit_manage">Manage playlists</string>
     <string name="playlist_slot_freed_title">Slot freed — sync a local playlist?</string>
@@ -903,6 +904,11 @@
     <string name="crash_report_subject">Soundsphere crash report</string>
     <string name="crash_close">Close</string>
     <string name="crash_no_log">No crash log available</string>
+    <string name="crash_send_description">Sending the report helps fix this crash. It contains the text below and your device model, but not your account.</string>
+    <string name="crash_send">Send report</string>
+    <string name="crash_sending">Sending…</string>
+    <string name="crash_sent">Report sent, thank you</string>
+    <string name="crash_send_failed">Couldn\'t send. Try again</string>
 
     <!-- Theme Palette Names -->
     <string name="palette_dynamic">Match song artwork</string>
@@ -1284,4 +1290,14 @@
     <string name="action_save">Save</string>
     <string name="auth_no_email">No email</string>
     <string name="wallpaper_background">Use wallpaper as app background</string>
+    <string name="wallpaper_title">Wallpaper</string>
+    <string name="wallpaper_choose">Choose a picture to show behind the app</string>
+    <string name="wallpaper_change">Change picture</string>
+    <string name="wallpaper_use_colors">Use its colors</string>
+    <string name="wallpaper_remove">Remove</string>
+    <string name="wallpaper_blur">Blur</string>
+    <string name="wallpaper_brightness">Picture brightness</string>
+    <string name="wallpaper_pure_black_note">Pure black hides the wallpaper. Pick another mode to see it.</string>
+    <string name="wallpaper_preview_title">Your music</string>
+    <string name="wallpaper_preview_subtitle">This is how text will look</string>
 </resources>

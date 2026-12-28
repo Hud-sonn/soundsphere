@@ -63,6 +63,7 @@ import com.soundsphere.music.ui.component.EmptyPlaceholder
 import com.soundsphere.music.ui.component.LocalMenuState
 import com.soundsphere.music.ui.component.PlaylistListItem
 import com.soundsphere.music.ui.component.SongListItem
+import com.soundsphere.music.ui.component.screenBackgroundColor
 import com.soundsphere.music.ui.menu.SongMenu
 import com.soundsphere.music.viewmodels.LocalFilter
 import com.soundsphere.music.viewmodels.LocalSearchViewModel
@@ -110,7 +111,7 @@ fun LocalSearchScreen(
         modifier =
             Modifier
                 .fillMaxSize()
-                .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.background)
+                .background(screenBackgroundColor(pureBlack))
                 .let { base ->
                     if (isLandscape) {
                         base.windowInsetsPadding(

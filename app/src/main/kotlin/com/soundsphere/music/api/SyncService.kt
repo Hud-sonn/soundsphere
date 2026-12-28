@@ -374,16 +374,19 @@ object SyncService {
         return response.map { Unit }
     }
 
-    suspend fun addPlaylistTrack(
+    /** Adds songs with their positions. Returns how many didn't fit the playlist's limit. */
+    suspend fun addPlaylistTracks(
         token: String,
         serverId: String,
-        track: SyncTrack,
-        position: Int? = null,
-    ): Result<Unit> {
-        val body = JSONObject().put("track", trackJson(track))
-        if (position != null) body.put("position", position)
-        val response = execute(token, "POST", "/user/playlists/$serverId/tracks", body)
-        return response.map { Unit }
+        tracks: List<Pair<SyncTrack, Int?>>,
+    ): Result<Int> {
+        val items = JSONArray()
+        tracks.forEach { (track, position) ->
+            items.put(JSONObject().put("track", trackJson(track)).put("position", position ?: JSONObject.NULL))
+        }
+        val body = JSONObject().put("tracks", items)
+        val response = execute(token, "POST", "/user/playlists/$serverId/tracks/bulk", body)
+        return response.mapCatching { JSONObject(it).optInt("over_limit") }
     }
 
     suspend fun removePlaylistTrack(token: String, serverId: String, trackId: String): Result<Unit> {

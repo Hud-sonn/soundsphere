@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -33,9 +34,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -43,8 +48,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.soundsphere.music.R
+import com.soundsphere.music.api.CrashReportService
 import com.soundsphere.music.ui.theme.SoundsphereTheme
 import com.soundsphere.music.utils.CrashHandler
+import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -64,7 +71,15 @@ class CrashActivity : ComponentActivity() {
                 CrashScreen(
                     crashLog = crashLog,
                     onClose = { finishAffinity() },
-                    onShare = { shareCrashLog(crashLog) }
+                    onShare = { shareCrashLog(crashLog) },
+                    onSend = {
+                        CrashReportService.send(
+                            crashLog = crashLog,
+                            exception = intent.getStringExtra(CrashHandler.EXTRA_EXCEPTION),
+                            message = intent.getStringExtra(CrashHandler.EXTRA_MESSAGE),
+                            thread = intent.getStringExtra(CrashHandler.EXTRA_THREAD),
+                        )
+                    },
                 )
             }
         }
@@ -106,15 +121,19 @@ class CrashActivity : ComponentActivity() {
     }
 }
 
+private enum class SendState { READY, SENDING, SENT, FAILED }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CrashScreen(
     crashLog: String,
     onClose: () -> Unit,
-    onShare: () -> Unit
+    onShare: () -> Unit,
+    onSend: suspend () -> Boolean,
 ) {
-    val context = LocalContext.current
-    
+    val coroutineScope = rememberCoroutineScope()
+    var sendState by rememberSaveable { mutableStateOf(SendState.READY) }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -167,7 +186,38 @@ fun CrashScreen(
             )
             
             Spacer(modifier = Modifier.height(16.dp))
-            
+
+            Text(
+                text = stringResource(R.string.crash_send_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Button(
+                enabled = sendState == SendState.READY || sendState == SendState.FAILED,
+                onClick = {
+                    sendState = SendState.SENDING
+                    coroutineScope.launch {
+                        sendState = if (onSend()) SendState.SENT else SendState.FAILED
+                    }
+                }
+            ) {
+                Text(
+                    stringResource(
+                        when (sendState) {
+                            SendState.READY -> R.string.crash_send
+                            SendState.SENDING -> R.string.crash_sending
+                            SendState.SENT -> R.string.crash_sent
+                            SendState.FAILED -> R.string.crash_send_failed
+                        }
+                    )
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
             // Crash log container
             Box(
                 modifier = Modifier
