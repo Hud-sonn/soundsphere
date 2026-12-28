@@ -1,3 +1,28 @@
+---v1.2.4
+# Soundsphere v1.2.4 (beta)
+
+**This is a beta version.** You may run into errors. If you find one, please report it in our WhatsApp feedback group: open Settings, then About, and tap "WhatsApp feedback group". Tell us what you were doing and your phone model.
+
+# What's new
+- Wallpaper has its own section on the theme page, with a live preview and sliders for blur and brightness
+- Your wallpaper now shows behind Search and Listen Together too
+- If the app crashes, you can tap "Send report" to help us fix it. Your account is not included
+- Share links and Blend invites can open straight in the app
+
+# What's fixed
+- You should no longer be signed out every 7 days. You may need to sign in one more time
+- The wallpaper no longer goes missing on some launches
+- Playlists, likes and songs you change while offline are saved and sent the next time you open the app
+- Songs added to a playlist from anywhere in the app now sync
+- The theme page is no longer squashed, and switching themes works properly
+- Closing an announcement no longer blocks the screen
+- Downloads no longer fail because of expired links
+- The app no longer wakes your phone every 15 minutes
+
+## Downloads
+- FOSS: `Soundsphere.apk`
+- With Google Cast (GMS): `Soundsphere-with-Google-Cast.apk`
+
 ---v1.2.2
 # Soundsphere v1.2.2 — Blend: Playlists You Build Together
 

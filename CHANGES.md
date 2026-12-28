@@ -38,6 +38,7 @@ Newest date block goes on top.
 - `fix(listen): server` (pushed, `soundsphere-listen`) — removed the public `/uas` page, room state is saved every 2 minutes.
 - `chore(website): link previews` (pushed) — description and preview tags added, icon shrunk from 618 KB to 32 KB.
 - `chore(release): version 1.2.4` (pushed) — `versionCode` 14.
+- `docs(release): v1.2.4 notes` (pushed) — `changelog.md` entry with a beta note that sends error reports to the WhatsApp feedback group in About.
 
 ### 2026-10-24 — Listen Together protocol ownership, suggestion feedback, paywall switch
 - `verify(ci): app batch compiles clean` (green) — `Build APKs` run `40100021455` passed for release (foss/gms) and debug (foss/gms); `Quick Test Build` `40100021438` passed. This is the first real compile of the session's app work, so the suggestion notifications, `PAYMENTS_ENABLED` gating, and the vendored proto are verified building.
