@@ -16,7 +16,7 @@ Newest date block goes on top.
 - `fix(a11y): button names` (pushed) — icon buttons now have a name for screen readers, including the player, queue, menus and back buttons.
 - `fix(i18n): fixed text` (pushed) — sign-in screens, their messages and other fixed text now come from `soundsphere_strings.xml`. The code screen says 8 digits, matching the real codes.
 - `fix(ui): right-to-left languages` (pushed) — layouts mirror in Arabic, Hebrew, Persian and Urdu (`MainActivity` forced left-to-right); the timeline and playback buttons stay left-to-right.
-- `build(proto): retry the protoc download` (pushed) — a busy Maven Central (error 429) no longer fails the build at once.
+- `build(proto): second address for the protoc download` (pushed) — when Maven Central is busy (error 429) the build uses Google's copy of it instead of failing.
 - `fix(home): song count` (pushed) — a Blend with one song no longer says "1 songs".
 - `fix(theme): wallpaper in pure black mode` (pushed) — a picked wallpaper now shows in Pure black mode, where it was silently hidden. It is also easier to see in dark modes.
 - `fix(theme): wallpaper on more screens` (pushed) — the Search tab, Charts, Recognize Music and the Equalizer no longer paint over the wallpaper.

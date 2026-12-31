@@ -68,17 +68,19 @@ abstract class GenerateProtoTask : DefaultTask() {
             val url = protocUrl.get()
             logger.lifecycle("Downloading protoc ${url.substringAfterLast('/')} from $url")
             protocFile.parentFile.mkdirs()
-            fun connect() =
-                (URL(url).openConnection() as java.net.HttpURLConnection).apply {
+            fun connect(address: String) =
+                (URL(address).openConnection() as java.net.HttpURLConnection).apply {
                     setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
                 }
-            var connection = connect()
-            // Maven Central answers 429 or 5xx when it is busy, which passes within a minute.
-            for (waitSeconds in listOf(10L, 30L, 60L)) {
+            // Maven Central refuses busy build servers with 429, so Google's copy of it is the second choice.
+            val mirrorUrl =
+                url.replace("https://repo1.maven.org/", "https://maven-central.storage-download.googleapis.com/")
+            var connection = connect(url)
+            for ((address, waitSeconds) in listOf(mirrorUrl to 0L, url to 15L, mirrorUrl to 30L)) {
                 if (connection.responseCode != 429 && connection.responseCode < 500) break
-                logger.lifecycle("Server answered ${connection.responseCode}, trying again in $waitSeconds seconds")
+                logger.lifecycle("Server answered ${connection.responseCode}, trying $address in $waitSeconds seconds")
                 Thread.sleep(waitSeconds * 1000)
-                connection = connect()
+                connection = connect(address)
             }
             val responseCode = connection.responseCode
             if (responseCode !in 200..299) {
