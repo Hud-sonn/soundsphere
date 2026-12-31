@@ -457,7 +457,7 @@ fun LibrarySongsScreen(
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.more_vert),
-                                contentDescription = null,
+                                contentDescription = stringResource(R.string.more_options),
                             )
                         }
                     },
@@ -486,6 +486,7 @@ fun LibrarySongsScreen(
             visible = if (filter == SongFilter.UPLOADED) true else filteredSongs.isNotEmpty(),
             lazyListState = lazyListState,
             icon = if (filter == SongFilter.UPLOADED) R.drawable.upload else R.drawable.shuffle,
+            contentDescription = stringResource(if (filter == SongFilter.UPLOADED) R.string.upload_songs else R.string.shuffle),
             onClick = {
                 if (filter == SongFilter.UPLOADED) {
                     filePickerLauncher.launch(

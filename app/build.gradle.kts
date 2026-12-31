@@ -68,8 +68,18 @@ abstract class GenerateProtoTask : DefaultTask() {
             val url = protocUrl.get()
             logger.lifecycle("Downloading protoc ${url.substringAfterLast('/')} from $url")
             protocFile.parentFile.mkdirs()
-            val connection = URL(url).openConnection() as java.net.HttpURLConnection
-            connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+            fun connect() =
+                (URL(url).openConnection() as java.net.HttpURLConnection).apply {
+                    setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+                }
+            var connection = connect()
+            // Maven Central answers 429 or 5xx when it is busy, which passes within a minute.
+            for (waitSeconds in listOf(10L, 30L, 60L)) {
+                if (connection.responseCode != 429 && connection.responseCode < 500) break
+                logger.lifecycle("Server answered ${connection.responseCode}, trying again in $waitSeconds seconds")
+                Thread.sleep(waitSeconds * 1000)
+                connection = connect()
+            }
             val responseCode = connection.responseCode
             if (responseCode !in 200..299) {
                 throw GradleException("Failed to download protoc: Server returned HTTP response code $responseCode for URL: $url")

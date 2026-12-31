@@ -424,7 +424,7 @@ fun OnlinePlaylistScreen(
                             painterResource(
                                 if (inSelectMode) R.drawable.close else R.drawable.arrow_back,
                             ),
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.back_button_desc),
                     )
                 }
             },
@@ -458,7 +458,7 @@ fun OnlinePlaylistScreen(
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.more_vert),
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.more_options),
                         )
                     }
                 } else if (!isSearching) {
@@ -467,7 +467,7 @@ fun OnlinePlaylistScreen(
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.search),
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.search),
                         )
                     }
                 }

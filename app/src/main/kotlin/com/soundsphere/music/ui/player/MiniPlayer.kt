@@ -867,7 +867,7 @@ private fun LegacyMiniPlayer(
                     }
                 },
             ) {
-                Icon(painter = painterResource(R.drawable.skip_next), contentDescription = null)
+                Icon(painter = painterResource(R.drawable.skip_next), contentDescription = stringResource(R.string.next))
             }
         }
 
@@ -936,7 +936,14 @@ private fun LegacyPlayPauseButton(
                         else -> R.drawable.play
                     },
                 ),
-            contentDescription = null,
+            contentDescription =
+                stringResource(
+                    when {
+                        isListenTogetherGuest -> if (isMuted) R.string.unmute else R.string.mute
+                        effectiveIsPlaying && playbackState != Player.STATE_ENDED -> R.string.pause
+                        else -> R.string.play
+                    },
+                ),
         )
     }
 }

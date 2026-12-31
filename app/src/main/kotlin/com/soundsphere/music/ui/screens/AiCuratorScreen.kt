@@ -168,7 +168,7 @@ fun AiCuratorScreen(navController: NavController) {
                 IconButton(onClick = navController::navigateUp, onLongClick = navController::backToMain) {
                     androidx.compose.material3.Icon(
                         painter = androidx.compose.ui.res.painterResource(R.drawable.arrow_back),
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.back_button_desc),
                     )
                 }
             },

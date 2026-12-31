@@ -5,14 +5,17 @@
 
 package com.soundsphere.music.viewmodels
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.soundsphere.music.R
 import com.soundsphere.music.api.AuthService
 import com.soundsphere.music.api.AuthToken
 import com.soundsphere.music.api.UnauthorizedException
 import com.soundsphere.music.data.AuthRepository
 import com.soundsphere.music.data.SyncRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,6 +34,7 @@ data class AuthUiState(
 
 @HiltViewModel
 class AuthViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val repository: AuthRepository,
     private val syncRepository: SyncRepository,
 ) : ViewModel() {
@@ -95,14 +99,14 @@ class AuthViewModel @Inject constructor(
                 _uiState.value =
                     _uiState.value.copy(
                         isLoading = false,
-                        successMessage = "Verification code sent to your email",
+                        successMessage = context.getString(R.string.auth_code_sent),
                         emailPendingVerification = email,
                     )
             }.onFailure {
                 _uiState.value =
                     _uiState.value.copy(
                         isLoading = false,
-                        error = it.message ?: "Registration failed",
+                        error = it.message ?: context.getString(R.string.auth_register_failed),
                     )
             }
         }
@@ -126,13 +130,13 @@ class AuthViewModel @Inject constructor(
                 _uiState.value =
                     _uiState.value.copy(
                         isLoading = false,
-                        successMessage = "A new code has been sent",
+                        successMessage = context.getString(R.string.auth_new_code_sent),
                     )
             }.onFailure {
                 _uiState.value =
                     _uiState.value.copy(
                         isLoading = false,
-                        error = it.message ?: "Failed to resend code",
+                        error = it.message ?: context.getString(R.string.auth_resend_failed),
                     )
             }
         }
@@ -156,14 +160,14 @@ class AuthViewModel @Inject constructor(
                 _uiState.value =
                     _uiState.value.copy(
                         isLoading = false,
-                        successMessage = "If that email is registered, a reset code was sent",
+                        successMessage = context.getString(R.string.auth_reset_code_sent),
                         emailPendingReset = email,
                     )
             }.onFailure {
                 _uiState.value =
                     _uiState.value.copy(
                         isLoading = false,
-                        error = it.message ?: "Failed to send reset code",
+                        error = it.message ?: context.getString(R.string.auth_reset_code_failed),
                     )
             }
         }
@@ -178,14 +182,14 @@ class AuthViewModel @Inject constructor(
                 _uiState.value =
                     _uiState.value.copy(
                         isLoading = false,
-                        successMessage = "Password reset successfully. You can log in now.",
+                        successMessage = context.getString(R.string.auth_password_reset_done),
                         passwordResetComplete = true,
                     )
             }.onFailure {
                 _uiState.value =
                     _uiState.value.copy(
                         isLoading = false,
-                        error = it.message ?: "Failed to reset password",
+                        error = it.message ?: context.getString(R.string.auth_password_reset_failed),
                     )
             }
         }
@@ -199,6 +203,8 @@ class AuthViewModel @Inject constructor(
     val pendingChanges = syncRepository.pendingChanges
     val lastSyncedAt = syncRepository.lastSyncedAt
     val lastSyncError = syncRepository.lastSyncError
+
+    val notifications = syncRepository.notifications
 
     fun syncNow() = syncRepository.syncNow()
 
@@ -222,7 +228,7 @@ class AuthViewModel @Inject constructor(
                     _uiState.value =
                         _uiState.value.copy(
                             isLoading = false,
-                            successMessage = "Profile updated",
+                            successMessage = context.getString(R.string.profile_updated),
                         )
                 }
                 .onFailure { error ->
@@ -233,7 +239,7 @@ class AuthViewModel @Inject constructor(
                     _uiState.value =
                         _uiState.value.copy(
                             isLoading = false,
-                            error = error.message ?: "Failed to update profile",
+                            error = error.message ?: context.getString(R.string.profile_update_failed),
                         )
                 }
         }
@@ -253,7 +259,7 @@ class AuthViewModel @Inject constructor(
                     _uiState.value =
                         _uiState.value.copy(
                             isLoading = false,
-                            successMessage = "Profile updated",
+                            successMessage = context.getString(R.string.profile_updated),
                         )
                 }
                 .onFailure { error ->
@@ -264,7 +270,7 @@ class AuthViewModel @Inject constructor(
                     _uiState.value =
                         _uiState.value.copy(
                             isLoading = false,
-                            error = error.message ?: "Failed to update profile",
+                            error = error.message ?: context.getString(R.string.profile_update_failed),
                         )
                 }
         }
@@ -295,7 +301,7 @@ class AuthViewModel @Inject constructor(
             _uiState.value =
                 _uiState.value.copy(
                     isLoading = false,
-                    error = it.message ?: "Authentication failed",
+                    error = it.message ?: context.getString(R.string.auth_failed),
                 )
         }
     }

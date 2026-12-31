@@ -8,13 +8,18 @@
 - Search in Settings: find any setting by its name
 - See when your account last synced, and tap "Sync now", in account settings
 - Tap your profile at the top of the sidebar to open account settings
+- Notifications page: see when someone joins or changes your Blend
+- Choose what shows on Home: Settings, Content, Home sections. Some sections now start hidden, and you can turn them back on there
 
 # What's fixed
+- Songs, likes, artists and playlists you remove on one device now go away on your other devices too
 - Your wallpaper now shows in Pure black mode, and behind Search, Charts, Recognize Music and the Equalizer
 - The app opens faster, especially when the internet is slow
 - Changes you make offline are kept if you have to sign in again, and are sent as soon as you are back online
 - Short messages at the bottom of the screen are visible again
 - Closing an announcement no longer brings up the next one right away
+- Arabic, Hebrew, Persian and Urdu now read from right to left
+- Buttons now have names for screen readers
 
 ## Downloads
 - FOSS: `Soundsphere.apk`

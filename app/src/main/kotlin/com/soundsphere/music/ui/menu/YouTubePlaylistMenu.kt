@@ -237,7 +237,7 @@ fun YouTubePlaylistMenu(
                             } else {
                                 LocalContentColor.current
                             },
-                        contentDescription = null,
+                        contentDescription = stringResource(if (dbPlaylist?.playlist?.bookmarkedAt != null) R.string.action_remove_like else R.string.action_like),
                     )
                 }
             }

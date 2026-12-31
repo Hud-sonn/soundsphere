@@ -26,12 +26,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.soundsphere.music.R
 import com.soundsphere.music.ui.theme.hankenGrotesk
 
 @Composable
@@ -55,7 +57,7 @@ fun AuthOtpScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                text = "Check Your Email",
+                text = stringResource(R.string.auth_check_your_email),
                 color = c.primaryText,
                 fontFamily = hankenGrotesk,
                 fontSize = 28.sp,
@@ -66,7 +68,7 @@ fun AuthOtpScreen(
             Spacer(Modifier.height(10.dp))
 
             Text(
-                text = "We sent a $OTP_LENGTH-digit code to $email",
+                text = stringResource(R.string.auth_otp_sent_to, OTP_LENGTH, email),
                 color = c.secondaryText,
                 fontFamily = hankenGrotesk,
                 fontSize = 14.sp,
@@ -120,7 +122,7 @@ fun AuthOtpScreen(
             Spacer(Modifier.height(28.dp))
 
             AuthPillButton(
-                label = "VERIFY",
+                label = stringResource(R.string.auth_verify),
                 isLoading = isLoading,
                 onTap = { onVerify(otp) },
             )
@@ -128,7 +130,7 @@ fun AuthOtpScreen(
             Spacer(Modifier.height(16.dp))
 
             Text(
-                text = "Didn't get it? Resend",
+                text = stringResource(R.string.auth_resend),
                 color = c.secondaryText,
                 fontFamily = hankenGrotesk,
                 fontSize = 13.sp,
@@ -138,7 +140,7 @@ fun AuthOtpScreen(
             Spacer(Modifier.height(16.dp))
 
             Text(
-                text = "← Back",
+                text = stringResource(R.string.auth_back),
                 color = c.outline,
                 fontFamily = hankenGrotesk,
                 fontSize = 13.sp,

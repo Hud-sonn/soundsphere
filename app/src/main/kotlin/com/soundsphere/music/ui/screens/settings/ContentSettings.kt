@@ -18,7 +18,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
@@ -49,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.navigation.NavController
@@ -66,6 +70,7 @@ import com.soundsphere.music.constants.EnablePaxsenixKey
 import com.soundsphere.music.constants.EnableLyricsPlus
 import com.soundsphere.music.constants.EnableSimpMusicKey
 import com.soundsphere.music.constants.EnableUnisonKey
+import com.soundsphere.music.constants.HiddenHomeSectionsKey
 import com.soundsphere.music.constants.HideExplicitKey
 import com.soundsphere.music.constants.HideVideoSongsKey
 import com.soundsphere.music.constants.HideYoutubeShortsKey
@@ -95,6 +100,8 @@ import com.soundsphere.music.ui.component.Material3SettingsItem
 import com.soundsphere.music.ui.component.DraggableLyricsProviderItem
 import com.soundsphere.music.ui.component.DraggableLyricsProviderList
 import com.soundsphere.music.lyrics.LyricsProviderRegistry
+import com.soundsphere.music.ui.screens.DefaultHiddenHomeSections
+import com.soundsphere.music.ui.screens.HomeSectionOption
 import com.soundsphere.music.ui.utils.backToMain
 import com.soundsphere.music.utils.rememberEnumPreference
 import com.soundsphere.music.utils.rememberPreference
@@ -143,6 +150,18 @@ fun ContentSettings(
         RandomizeHomeOrderKey,
         defaultValue = true
     )
+    val (hiddenHomeSections, onHiddenHomeSectionsChange) =
+        rememberPreference(HiddenHomeSectionsKey, defaultValue = DefaultHiddenHomeSections)
+    var showHomeSectionsDialog by rememberSaveable { mutableStateOf(false) }
+
+    if (showHomeSectionsDialog) {
+        HomeSectionsDialog(
+            hidden = hiddenHomeSections,
+            onHiddenChange = onHiddenHomeSectionsChange,
+            onDismiss = { showHomeSectionsDialog = false },
+        )
+    }
+
     val (addToPlaylistPosition, onAddToPlaylistPositionChange) = rememberEnumPreference(
         AddToPlaylistPositionKey,
         AddToPlaylistPosition.BEGINNING,
@@ -1102,6 +1121,12 @@ fun ContentSettings(
             title = stringResource(R.string.misc),
             items = listOf(
                 Material3SettingsItem(
+                    icon = painterResource(R.drawable.home_outlined),
+                    title = { Text(stringResource(R.string.home_sections)) },
+                    description = { Text(stringResource(R.string.home_sections_desc)) },
+                    onClick = { showHomeSectionsDialog = true }
+                ),
+                Material3SettingsItem(
                     icon = painterResource(R.drawable.shuffle),
                     title = { Text(stringResource(R.string.randomize_home_order)) },
                     description = { Text(stringResource(R.string.randomize_home_order_desc)) },
@@ -1155,9 +1180,52 @@ fun ContentSettings(
             ) {
                 Icon(
                     painterResource(R.drawable.arrow_back),
-                    contentDescription = null,
+                    contentDescription = stringResource(R.string.back_button_desc),
                 )
             }
         }
+    )
+}
+
+@Composable
+private fun HomeSectionsDialog(
+    hidden: Set<String>,
+    onHiddenChange: (Set<String>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.home_sections)) },
+        text = {
+            LazyColumn {
+                items(HomeSectionOption.entries, key = { it.id }) { section ->
+                    val shown = section.id !in hidden
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .toggleable(
+                                    value = shown,
+                                    role = Role.Switch,
+                                    onValueChange = { onHiddenChange(if (it) hidden - section.id else hidden + section.id) },
+                                ).padding(vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = stringResource(section.title),
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Switch(checked = shown, onCheckedChange = null)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+        },
+        dismissButton = {
+            TextButton(onClick = { onHiddenChange(DefaultHiddenHomeSections) }) { Text(stringResource(R.string.reset)) }
+        },
     )
 }

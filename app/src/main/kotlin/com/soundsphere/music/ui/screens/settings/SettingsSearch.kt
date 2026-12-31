@@ -159,6 +159,7 @@ internal val settingsPages =
                     R.string.top_length,
                     R.string.show_most_stats_playlists,
                     R.string.show_wrapped_card,
+                    R.string.home_sections,
                     R.string.randomize_home_order,
                     R.string.set_quick_picks,
                 ),

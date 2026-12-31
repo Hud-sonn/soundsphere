@@ -609,7 +609,7 @@ fun AiSettings(navController: NavController) {
                                     IconButton(onClick = { showTranslateModeHelpDialog = true }) {
                                         Icon(
                                             painterResource(R.drawable.info),
-                                            contentDescription = null,
+                                            contentDescription = stringResource(R.string.more_info),
                                             modifier = Modifier.size(20.dp),
                                         )
                                     }
@@ -655,7 +655,7 @@ fun AiSettings(navController: NavController) {
             IconButton(onClick = { navController.navigateUp() }) {
                 Icon(
                     painterResource(R.drawable.arrow_back),
-                    contentDescription = null,
+                    contentDescription = stringResource(R.string.back_button_desc),
                 )
             }
         },

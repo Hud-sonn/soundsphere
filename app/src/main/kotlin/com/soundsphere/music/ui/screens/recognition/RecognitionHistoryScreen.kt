@@ -159,7 +159,7 @@ fun RecognitionHistoryScreen(navController: NavController) {
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.arrow_back),
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.back_button_desc),
                         )
                     }
                 },
@@ -195,7 +195,7 @@ fun RecognitionHistoryScreen(navController: NavController) {
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        text = "No recognition history",
+                        text = stringResource(R.string.no_recognition_history),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

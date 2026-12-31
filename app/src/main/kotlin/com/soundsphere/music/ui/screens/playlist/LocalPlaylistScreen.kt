@@ -583,7 +583,7 @@ fun LocalPlaylistScreen(
                                 ) {
                                     Icon(
                                         painter = painterResource(if (locked) R.drawable.lock else R.drawable.lock_open),
-                                        contentDescription = null,
+                                        contentDescription = stringResource(if (locked) R.string.unlock_order else R.string.lock_order),
                                     )
                                 }
                             }
@@ -750,7 +750,7 @@ fun LocalPlaylistScreen(
                                     ) {
                                         Icon(
                                             painter = painterResource(R.drawable.more_vert),
-                                            contentDescription = null,
+                                            contentDescription = stringResource(R.string.more_options),
                                         )
                                     }
 
@@ -761,7 +761,7 @@ fun LocalPlaylistScreen(
                                         ) {
                                             Icon(
                                                 painter = painterResource(R.drawable.drag_handle),
-                                                contentDescription = null,
+                                                contentDescription = stringResource(R.string.reorder),
                                             )
                                         }
                                     }
@@ -929,7 +929,7 @@ fun LocalPlaylistScreen(
                     IconButton(onClick = onExitSelectionMode) {
                         Icon(
                             painter = painterResource(R.drawable.close),
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.close),
                         )
                     }
                 } else {
@@ -950,7 +950,7 @@ fun LocalPlaylistScreen(
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.arrow_back),
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.back_button_desc),
                         )
                     }
                 }
@@ -990,7 +990,7 @@ fun LocalPlaylistScreen(
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.more_vert),
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.more_options),
                         )
                     }
                 } else if (!isSearching) {
@@ -1000,7 +1000,7 @@ fun LocalPlaylistScreen(
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.search),
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.search),
                         )
                     }
                 }
@@ -1564,7 +1564,7 @@ fun LocalPlaylistHeader(
                     },
             ) {
                 Icon(painter = painterResource(R.drawable.add), contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                Text("Blend • Collaborative", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                Text(stringResource(R.string.blend_collaborative), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
             }
             // Member avatars strip — fed by the screen-level poll (see LocalPlaylistScreen),
             // so the strip, the count, and track attribution all share one member list.
@@ -1634,7 +1634,7 @@ fun LocalPlaylistHeader(
                 androidx.compose.material3.AssistChip(
                     // Opens the full Invite screen (members, capacity, link, share).
                     onClick = { navController.navigate("blend_invite/${playlist.playlist.id}") },
-                    label = { Text("Invite") },
+                    label = { Text(stringResource(R.string.invite_friends_short)) },
                     leadingIcon = { Icon(painter = painterResource(R.drawable.add), contentDescription = null, modifier = Modifier.size(16.dp)) },
                 )
             }

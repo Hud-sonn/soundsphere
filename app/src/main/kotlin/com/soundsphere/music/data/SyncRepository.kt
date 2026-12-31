@@ -43,6 +43,7 @@ import com.soundsphere.music.utils.NetworkConnectivityObserver
 import com.soundsphere.music.utils.dataStore
 import com.soundsphere.music.utils.safeDataStoreEdit
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -94,8 +95,9 @@ const val PAYMENTS_ENABLED = false
  * Semantics are local-first with a union merge:
  *  - local changes are pushed to the server immediately (write-through),
  *    retried a few times with backoff, and never block the UI;
- *  - pulls only ADD remote data locally (likes/playlists/history), they never
- *    delete local rows, so a device that is offline never loses state;
+ *  - pulls add remote data locally, and remove a like, followed artist, playlist
+ *    or playlist song only when the server had it at the last sync and no longer
+ *    does ([SyncSnapshot]). Things the server never had are never deleted;
  *  - on HTTP 401 the stored token is cleared and the account gate reappears
  *    (the MainActivity auth effect reacts to [AuthRepository.isLoggedIn]).
  */
@@ -158,6 +160,32 @@ class SyncRepository @Inject constructor(
         }
     }
 
+    private val _notifications = MutableStateFlow<List<SyncService.AppNotification>>(emptyList())
+    val notifications: StateFlow<List<SyncService.AppNotification>> = _notifications.asStateFlow()
+
+    suspend fun refreshNotifications(): Result<Unit> {
+        val token = sessionToken() ?: return Result.failure(Exception("Not signed in"))
+        return SyncService.getNotifications(token)
+            .onSuccess { _notifications.value = it }
+            .onFailure { handleFailure(it) }
+            .map { }
+    }
+
+    /** Marks everything as read; stops at the first failure so the rest stays unread. */
+    fun markNotificationsRead() {
+        scope.launch {
+            val token = sessionToken() ?: return@launch
+            for (id in _notifications.value.filterNot { it.read }.map { it.id }) {
+                if (SyncService.markNotificationRead(token, id).onFailure { handleFailure(it) }.isFailure) break
+                _notifications.update { list -> list.map { if (it.id == id) it.copy(read = true) else it } }
+            }
+        }
+    }
+
+    /** The playlist on this phone that belongs to a playlist id on the server. */
+    fun localPlaylistId(serverId: String): String? =
+        _serverPlaylistIds.value.entries.firstOrNull { it.value == serverId }?.key
+
     private val _serverPlaylistIds = MutableStateFlow<Map<String, String>>(emptyMap())
 
     // Server ids of playlists deleted on this device, so pulls don't bring them back.
@@ -185,6 +213,8 @@ class SyncRepository @Inject constructor(
     private val pendingTrackAdds = StoredIds(PENDING_PLAYLIST_TRACK_ADDS_KEY) // "playlistId|songId"
     private val pendingTrackRemoves = StoredIds(PENDING_PLAYLIST_TRACK_REMOVES_KEY) // "playlistId|songId"
     private val pendingHistory = StoredIds(PENDING_HISTORY_KEY) // "songId|time played"
+
+    private val snapshots = SyncSnapshotStore(File(context.filesDir, "sync_snapshot.json"))
 
     // Playlist changes depend on each other (create before add), so they go out in order.
     private val playlistMutex = Mutex()
@@ -446,6 +476,7 @@ class SyncRepository @Inject constructor(
                 runPullStage("recently played") { pullRecentlyPlayed(token) }
                 runPullStage("followed artists") { pullFollowedArtists(token) }
                 runPullStage("settings") { pullSettings(token) }
+                refreshNotifications()
                 if (_lastSyncError.value == null && authRepository.getToken() != null) {
                     context.safeDataStoreEdit { it[LAST_SYNCED_KEY] = System.currentTimeMillis() }
                 }
@@ -602,6 +633,13 @@ class SyncRepository @Inject constructor(
             return
         }
         val now = LocalDateTime.now()
+        val serverIds = result.getOrThrow().mapTo(mutableSetOf()) { it.track.id }
+        val knownIds = snapshots.read().likes
+        for (id in SyncSnapshot.removedElsewhere(knownIds, serverIds)) {
+            if (id in pendingLikes) continue
+            val local = database.songEntity(id) ?: continue
+            if (local.liked) database.update(local.copy(liked = false, likedDate = null))
+        }
         for (entry in result.getOrThrow()) {
             val remote = entry.track
             // Local offline intent wins until it reaches the server
@@ -617,6 +655,7 @@ class SyncRepository @Inject constructor(
                 database.update(local.copy(liked = true, likedDate = local.likedDate ?: likedDate))
             }
         }
+        if (!SyncSnapshot.isSuspicious(knownIds, serverIds)) snapshots.update { it.copy(likes = serverIds) }
     }
 
     private suspend fun pullPlaylists(token: String) {
@@ -626,6 +665,10 @@ class SyncRepository @Inject constructor(
             reportError("Pull playlists failed", result.exceptionOrNull())
             return
         }
+        val serverTracks = result.getOrThrow().associate { p -> p.id to p.tracks.mapTo(mutableSetOf()) { it.track.id }.toSet() }
+        val knownTracks = snapshots.read().playlists
+        for (serverId in SyncSnapshot.removedElsewhere(knownTracks.keys, serverTracks.keys)) removeDeletedPlaylist(serverId)
+
         val localPlaylists = database.playlistEntitiesByNameAsc().toMutableList()
         // Reverse the localId -> serverId mapping into serverId -> localId so a
         // pulled server playlist resolves to its existing local copy by id
@@ -677,6 +720,10 @@ class SyncRepository @Inject constructor(
             savePlaylistMapping(local.id, server.id)
             serverIdToLocalId[server.id] = local.id
 
+            val removedTracks = SyncSnapshot.removedElsewhere(knownTracks[server.id].orEmpty(), serverTracks.getValue(server.id))
+            for (songId in removedTracks) {
+                if (trackKey(local.id, songId) !in pendingTrackAdds) database.deleteSongFromPlaylist(local.id, songId)
+            }
             val existingSongIds = database.playlistSongIds(local.id).toSet()
             for (playlistTrack in server.tracks) {
                 val remote = playlistTrack.track
@@ -708,6 +755,27 @@ class SyncRepository @Inject constructor(
                 }
             }
         }
+        if (!SyncSnapshot.isSuspicious(knownTracks.keys, serverTracks.keys)) {
+            snapshots.update { snapshot ->
+                snapshot.copy(
+                    playlists =
+                        serverTracks.mapValues { (id, tracks) ->
+                            knownTracks[id]?.takeIf { SyncSnapshot.isSuspicious(it, tracks) } ?: tracks
+                        },
+                )
+            }
+        }
+    }
+
+    /** The playlist was deleted on another device, or the user is no longer in that Blend. */
+    private suspend fun removeDeletedPlaylist(serverId: String) {
+        val localId = localPlaylistId(serverId) ?: serverId
+        // An edit made here that hasn't been sent yet keeps the playlist.
+        if (localId in pendingPlaylists || pendingTrackAdds.value.any { it.substringBefore('|') == localId }) return
+        val playlist = database.playlist(localId).first()?.playlist
+        removePlaylistMapping(localId)
+        dropPendingTracks(localId)
+        if (playlist != null) database.delete(playlist)
     }
 
     private suspend fun pullHistory(token: String) {
@@ -961,6 +1029,8 @@ class SyncRepository @Inject constructor(
 
     private suspend fun clearAllSyncState() {
         _serverPlaylistIds.value = emptyMap()
+        _notifications.value = emptyList()
+        snapshots.clear()
         context.safeDataStoreEdit { prefs ->
             prefs.remove(PLAYLIST_MAP_KEY)
             prefs.remove(LAST_SYNCED_KEY)
@@ -1052,6 +1122,12 @@ class SyncRepository @Inject constructor(
             reportError("Pull followed artists failed", result.exceptionOrNull())
             return
         }
+        val serverIds = result.getOrThrow().mapTo(mutableSetOf()) { it.id }
+        val knownIds = snapshots.read().artists
+        for (id in SyncSnapshot.removedElsewhere(knownIds, serverIds)) {
+            val local = database.artistEntity(id) ?: continue
+            if (local.bookmarkedAt != null) database.update(local.copy(bookmarkedAt = null))
+        }
         for (remote in result.getOrThrow()) {
             val local = database.artistEntity(remote.id)
             if (local == null) {
@@ -1066,6 +1142,7 @@ class SyncRepository @Inject constructor(
                 database.update(local.copy(bookmarkedAt = parseServerTimestamp(remote.followedAt) ?: LocalDateTime.now()))
             }
         }
+        if (!SyncSnapshot.isSuspicious(knownIds, serverIds)) snapshots.update { it.copy(artists = serverIds) }
     }
 
     /**

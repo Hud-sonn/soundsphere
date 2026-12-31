@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -150,7 +151,7 @@ fun ArtistAlbumsScreen(
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.arrow_back),
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.back_button_desc),
                     )
                 }
             },

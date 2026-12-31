@@ -500,6 +500,7 @@ object SyncService {
         val body: String,
         val type: String,
         val read: Boolean,
+        val createdAt: String?,
         val data: Map<String, String>?,
     )
 
@@ -519,6 +520,7 @@ object SyncService {
                             body = obj.optStringOrNull("body").orEmpty(),
                             type = obj.optStringOrNull("type").orEmpty(),
                             read = obj.optBoolean("read", false),
+                            createdAt = obj.optStringOrNull("created_at"),
                             data = dataMap,
                         ),
                     )

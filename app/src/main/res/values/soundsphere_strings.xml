@@ -1223,7 +1223,7 @@
     <string name="auth_login_link">Log In</string>
     <string name="auth_verification_note">A verification code will be sent to your email.</string>
     <string name="auth_check_your_email">Check Your Email</string>
-    <string name="auth_otp_sent_to">We sent a 6-digit code to %1$s</string>
+    <string name="auth_otp_sent_to">We sent a %1$d-digit code to %2$s</string>
     <string name="auth_verify">VERIFY</string>
     <string name="auth_resend">Didn\'t get it? Resend</string>
     <string name="auth_back">← Back</string>
@@ -1318,4 +1318,47 @@
 
     <!-- New releases on Home -->
     <string name="release_not_found">This release isn\'t available to play yet</string>
+
+    <!-- Sign-in screens -->
+    <string name="auth_new_password_hint">Enter new password</string>
+    <string name="auth_code_sent">Verification code sent to your email</string>
+    <string name="auth_register_failed">Registration failed</string>
+    <string name="auth_new_code_sent">A new code has been sent</string>
+    <string name="auth_resend_failed">Failed to resend code</string>
+    <string name="auth_reset_code_sent">If that email is registered, a reset code was sent</string>
+    <string name="auth_reset_code_failed">Failed to send reset code</string>
+    <string name="auth_password_reset_done">Password reset successfully. You can log in now.</string>
+    <string name="auth_password_reset_failed">Failed to reset password</string>
+    <string name="profile_updated">Profile updated</string>
+    <string name="profile_update_failed">Failed to update profile</string>
+    <string name="auth_failed">Authentication failed</string>
+
+    <!-- Button labels for screen readers and other short text -->
+    <string name="reorder">Drag to reorder</string>
+    <string name="fullscreen">Full screen</string>
+    <string name="decrease">Decrease</string>
+    <string name="increase">Increase</string>
+    <string name="more_info">More information</string>
+    <string name="use_suggestion">Use this suggestion</string>
+    <string name="unlock_order">Unlock order</string>
+    <string name="lock_order">Lock order</string>
+    <string name="hide_password">Hide password</string>
+    <string name="show_password">Show password</string>
+    <string name="search_library_action">Search your library</string>
+    <string name="blend_collaborative">Blend • Collaborative</string>
+    <string name="invite_friends_short">Invite</string>
+    <string name="reconnect">Reconnect</string>
+    <string name="no_recognition_history">No recognition history</string>
+    <string name="guest">Guest</string>
+    <string name="time_transfer">Move listening time</string>
+
+    <!-- Notifications page and Home sections -->
+    <string name="notifications">Notifications</string>
+    <string name="notifications_empty">Nothing here yet. You\'ll see it here when someone joins your Blend or adds a song to it.</string>
+    <string name="notifications_error">Couldn\'t load your notifications. Check your internet and try again.</string>
+    <string name="notification_unread">Unread</string>
+    <string name="home_sections">Home sections</string>
+    <string name="home_sections_desc">Choose what shows on Home</string>
+    <string name="home_section_suggestions">Because you listened</string>
+    <string name="home_section_youtube">More from YouTube Music</string>
 </resources>

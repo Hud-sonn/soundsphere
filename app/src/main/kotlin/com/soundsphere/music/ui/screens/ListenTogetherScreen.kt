@@ -428,7 +428,7 @@ fun ListenTogetherScreen(
                 ) {
                     Icon(
                         painterResource(R.drawable.arrow_back),
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.back_button_desc),
                     )
                 }
             },
@@ -638,7 +638,7 @@ private fun ConnectionStatusCard(
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp),
                     ) {
-                        Text("Reconnect", fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.reconnect), fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

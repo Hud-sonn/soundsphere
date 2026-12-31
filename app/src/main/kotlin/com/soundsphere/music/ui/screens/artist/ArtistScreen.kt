@@ -431,7 +431,7 @@ fun ArtistScreen(
                                                 ) {
                                                     Icon(
                                                         painter = painterResource(R.drawable.shuffle),
-                                                        contentDescription = "Shuffle",
+                                                        contentDescription = stringResource(R.string.shuffle),
                                                         tint = MaterialTheme.colorScheme.onPrimary,
                                                         modifier = Modifier.size(20.dp),
                                                     )
@@ -578,7 +578,7 @@ fun ArtistScreen(
                                     ) {
                                         Icon(
                                             painter = painterResource(R.drawable.more_vert),
-                                            contentDescription = null,
+                                            contentDescription = stringResource(R.string.more_options),
                                         )
                                     }
                                 },
@@ -707,7 +707,7 @@ fun ArtistScreen(
                                         ) {
                                             Icon(
                                                 painter = painterResource(R.drawable.more_vert),
-                                                contentDescription = null,
+                                                contentDescription = stringResource(R.string.more_options),
                                             )
                                         }
                                     },
@@ -873,6 +873,7 @@ fun ArtistScreen(
             visible = showLocalFab,
             lazyListState = lazyListState,
             icon = if (showLocal) R.drawable.language else R.drawable.library_music,
+            contentDescription = stringResource(if (showLocal) R.string.search_online else R.string.filter_library),
             onClick = {
                 showLocal = showLocal.not()
                 if (!showLocal && artistPage == null) viewModel.fetchArtistsFromYTM()
@@ -987,7 +988,7 @@ fun ArtistScreen(
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.play),
-                            contentDescription = "Play All",
+                            contentDescription = stringResource(R.string.play_all),
                         )
                     }
                 } else {
@@ -997,7 +998,7 @@ fun ArtistScreen(
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.play),
-                            contentDescription = "Play All",
+                            contentDescription = stringResource(R.string.play_all),
                             modifier = Modifier.size(32.dp),
                         )
                     }
@@ -1023,7 +1024,7 @@ fun ArtistScreen(
             ) {
                 Icon(
                     painterResource(R.drawable.arrow_back),
-                    contentDescription = null,
+                    contentDescription = stringResource(R.string.back_button_desc),
                 )
             }
         },
@@ -1040,7 +1041,7 @@ fun ArtistScreen(
             ) {
                 Icon(
                     painterResource(R.drawable.link),
-                    contentDescription = null,
+                    contentDescription = stringResource(R.string.copy_link),
                 )
             }
         },

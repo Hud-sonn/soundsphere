@@ -10,6 +10,14 @@ with the area, what changed, and push status (`pushed` / `local`).
 Newest date block goes on top.
 
 ### 2026-12-31 — v1.2.5: wallpaper, faster opening, sync and in-app releases (pushed)
+- `fix(sync): removals reach other devices` (pushed) — likes, followed artists, playlists and playlist songs removed on one device now disappear on the others. Each phone compares the server with what it held after the last sync (`SyncSnapshot`), so changes that were not sent yet are kept, and a sudden empty answer is ignored. No database change.
+- `feat(blend): notifications page` (pushed) — the sidebar has a Notifications page that shows when someone joins or changes your Blend, with a dot for unread ones. The server already saved these; the app never showed them.
+- `feat(home): choose sections` (pushed) — Settings > Content > Home sections switches each part of Home on or off. Six start hidden for everyone: concerts, keep listening, mixes, forgotten favorites, community and "because you listened". Blends now sort near the top when random order is off.
+- `fix(a11y): button names` (pushed) — icon buttons now have a name for screen readers, including the player, queue, menus and back buttons.
+- `fix(i18n): fixed text` (pushed) — sign-in screens, their messages and other fixed text now come from `soundsphere_strings.xml`. The code screen says 8 digits, matching the real codes.
+- `fix(ui): right-to-left languages` (pushed) — layouts mirror in Arabic, Hebrew, Persian and Urdu (`MainActivity` forced left-to-right); the timeline and playback buttons stay left-to-right.
+- `build(proto): retry the protoc download` (pushed) — a busy Maven Central (error 429) no longer fails the build at once.
+- `fix(home): song count` (pushed) — a Blend with one song no longer says "1 songs".
 - `fix(theme): wallpaper in pure black mode` (pushed) — a picked wallpaper now shows in Pure black mode, where it was silently hidden. It is also easier to see in dark modes.
 - `fix(theme): wallpaper on more screens` (pushed) — the Search tab, Charts, Recognize Music and the Equalizer no longer paint over the wallpaper.
 - `feat(home): play new releases in the app` (pushed) — tapping a release on Home finds it on YouTube Music and plays it, instead of opening iTunes or Deezer. The smaller cards can be tapped too.

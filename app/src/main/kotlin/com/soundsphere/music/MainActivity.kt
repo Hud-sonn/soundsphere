@@ -17,7 +17,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.os.SystemClock
-import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -488,7 +487,6 @@ class MainActivity : ComponentActivity() {
             !homeLoadCompleted
         }
         super.onCreate(savedInstanceState)
-        window.decorView.layoutDirection = View.LAYOUT_DIRECTION_LTR
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
         // Initialize Listen Together manager
@@ -509,6 +507,7 @@ class MainActivity : ComponentActivity() {
                     ?: Locale.getDefault()
             setAppLocale(this, locale)
         }
+        window.decorView.layoutDirection = resources.configuration.layoutDirection
 
         lifecycleScope.launch {
             dataStore.data
@@ -856,6 +855,7 @@ class MainActivity : ComponentActivity() {
             themeVariant = themeVariant,
         ) {
             val isLoggedIn by authViewModel.isLoggedIn.collectAsStateWithLifecycle()
+            val notifications by authViewModel.notifications.collectAsStateWithLifecycle()
 
             val currentDensity = LocalDensity.current
             val windowInfo = LocalWindowInfo.current
@@ -1404,6 +1404,7 @@ class MainActivity : ComponentActivity() {
                                 listenTogetherInBottomNav = !listenTogetherInTopBar,
                                 updateAvailable = Updater.isUpdateAvailable(BuildConfig.VERSION_NAME, latestVersionName),
                                 announcementsUnseen = announcementsUnseen.isNotEmpty(),
+                                notificationsUnread = notifications.any { !it.read },
                                 isLoggedIn = soundsphereLoggedIn,
                                 onNavigate = { route ->
                                     coroutineScope.launch {

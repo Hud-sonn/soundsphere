@@ -236,7 +236,7 @@ fun SearchScreen(
                                 IconButton(onClick = { query = TextFieldValue("") }) {
                                     Icon(
                                         painter = painterResource(R.drawable.close),
-                                        contentDescription = null,
+                                        contentDescription = stringResource(R.string.clear_search),
                                         tint = MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
@@ -259,7 +259,7 @@ fun SearchScreen(
                                                 SearchSource.ONLINE -> R.drawable.language
                                             },
                                         ),
-                                    contentDescription = null,
+                                    contentDescription = stringResource(if (searchSource == SearchSource.LOCAL) R.string.search_online else R.string.search_library_action),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
@@ -312,6 +312,7 @@ fun SearchScreen(
             HideOnScrollFAB(
                 lazyListState = lazyListState,
                 icon = R.drawable.mic,
+                contentDescription = stringResource(R.string.recognize_music),
                 onClick = { navController.navigate("recognition") },
             )
         }

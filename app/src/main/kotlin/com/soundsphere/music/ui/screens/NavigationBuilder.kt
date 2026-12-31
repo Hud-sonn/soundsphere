@@ -144,6 +144,10 @@ fun NavGraphBuilder.navigationBuilder(
         NewReleaseScreen(navController)
     }
 
+    composable("notifications") {
+        NotificationsScreen(navController)
+    }
+
     composable("events") {
         EventsScreen(navController)
     }

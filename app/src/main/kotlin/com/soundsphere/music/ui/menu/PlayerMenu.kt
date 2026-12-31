@@ -690,7 +690,7 @@ fun <T> ValueAdjuster(
         ) {
             Icon(
                 painter = painterResource(R.drawable.remove),
-                contentDescription = null,
+                contentDescription = stringResource(R.string.decrease),
             )
         }
 
@@ -709,7 +709,7 @@ fun <T> ValueAdjuster(
         ) {
             Icon(
                 painter = painterResource(R.drawable.add),
-                contentDescription = null,
+                contentDescription = stringResource(R.string.increase),
             )
         }
     }
@@ -1166,7 +1166,7 @@ fun ListenTogetherDialog(
                                 onClick = { listenTogetherManager.forceReconnect() },
                                 modifier = Modifier.weight(1f),
                             ) {
-                                Text("Reconnect", fontWeight = FontWeight.SemiBold)
+                                Text(stringResource(R.string.reconnect), fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }

@@ -116,7 +116,7 @@ fun AuthLabeledField(
                                 painter = painterResource(
                                     if (visible) R.drawable.ic_visibility_off else R.drawable.ic_visibility,
                                 ),
-                                contentDescription = null,
+                                contentDescription = stringResource(if (visible) R.string.hide_password else R.string.show_password),
                                 tint = c.secondaryText.copy(alpha = 0.6f),
                             )
                         }

@@ -40,6 +40,7 @@ fun BoxScope.HideOnScrollFAB(
     visible: Boolean = true,
     lazyListState: LazyListState,
     @DrawableRes icon: Int,
+    contentDescription: String,
     onClick: () -> Unit,
     onRecognitionClick: (() -> Unit)? = null,
 ) {
@@ -79,7 +80,7 @@ fun BoxScope.HideOnScrollFAB(
             ) {
                 Icon(
                     painter = painterResource(icon),
-                    contentDescription = null,
+                    contentDescription = contentDescription,
                 )
             }
         }
@@ -91,6 +92,7 @@ fun BoxScope.HideOnScrollFAB(
     visible: Boolean = true,
     lazyListState: LazyGridState,
     @DrawableRes icon: Int,
+    contentDescription: String,
     onClick: () -> Unit,
     onRecognitionClick: (() -> Unit)? = null,
 ) {
@@ -130,7 +132,7 @@ fun BoxScope.HideOnScrollFAB(
             ) {
                 Icon(
                     painter = painterResource(icon),
-                    contentDescription = null,
+                    contentDescription = contentDescription,
                 )
             }
         }
@@ -142,6 +144,7 @@ fun BoxScope.HideOnScrollFAB(
     visible: Boolean = true,
     scrollState: ScrollState,
     @DrawableRes icon: Int,
+    contentDescription: String,
     onClick: () -> Unit,
     onRecognitionClick: (() -> Unit)? = null,
 ) {
@@ -181,7 +184,7 @@ fun BoxScope.HideOnScrollFAB(
             ) {
                 Icon(
                     painter = painterResource(icon),
-                    contentDescription = null,
+                    contentDescription = contentDescription,
                 )
             }
         }

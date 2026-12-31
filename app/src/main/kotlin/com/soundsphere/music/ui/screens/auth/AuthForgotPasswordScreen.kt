@@ -22,12 +22,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.soundsphere.music.R
 import com.soundsphere.music.ui.theme.hankenGrotesk
 
 @Composable
@@ -49,7 +51,7 @@ fun AuthForgotPasswordScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                text = "Forgot Password?",
+                text = stringResource(R.string.auth_forgot_password_title),
                 color = c.primaryText,
                 fontFamily = hankenGrotesk,
                 fontSize = 28.sp,
@@ -60,7 +62,7 @@ fun AuthForgotPasswordScreen(
             Spacer(Modifier.height(10.dp))
 
             Text(
-                text = "Enter your email and we'll send you a reset code.",
+                text = stringResource(R.string.auth_forgot_password_subtitle),
                 color = c.secondaryText,
                 fontFamily = hankenGrotesk,
                 fontSize = 14.sp,
@@ -70,10 +72,10 @@ fun AuthForgotPasswordScreen(
             Spacer(Modifier.height(32.dp))
 
             AuthLabeledField(
-                label = "EMAIL ADDRESS",
+                label = stringResource(R.string.auth_email),
                 value = email,
                 onValueChange = { email = it },
-                placeholder = "your@email.com",
+                placeholder = stringResource(R.string.auth_email_placeholder),
                 keyboardType = KeyboardType.Email,
                 imeAction = ImeAction.Done,
             )
@@ -92,7 +94,7 @@ fun AuthForgotPasswordScreen(
             Spacer(Modifier.height(28.dp))
 
             AuthPillButton(
-                label = "SEND CODE",
+                label = stringResource(R.string.auth_send_code),
                 isLoading = isLoading,
                 onTap = { onSend(email.trim()) },
             )
@@ -100,7 +102,7 @@ fun AuthForgotPasswordScreen(
             Spacer(Modifier.height(16.dp))
 
             Text(
-                text = "← Back to Log In",
+                text = stringResource(R.string.auth_back_to_login),
                 color = c.outline,
                 fontFamily = hankenGrotesk,
                 fontSize = 13.sp,

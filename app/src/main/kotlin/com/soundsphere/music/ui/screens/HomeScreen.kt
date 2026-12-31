@@ -6,6 +6,7 @@
 package com.soundsphere.music.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -84,6 +85,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -118,6 +120,7 @@ import com.soundsphere.music.constants.AutoRadioQueueKey
 import com.soundsphere.music.constants.GridItemSize
 import com.soundsphere.music.constants.GridItemsSizeKey
 import com.soundsphere.music.constants.GridThumbnailHeight
+import com.soundsphere.music.constants.HiddenHomeSectionsKey
 import com.soundsphere.music.constants.InnerTubeCookieKey
 import com.soundsphere.music.constants.ListItemHeight
 import com.soundsphere.music.constants.ListThumbnailSize
@@ -181,10 +184,45 @@ import kotlinx.coroutines.withContext
 import kotlin.math.min
 import kotlin.random.Random
 
+/** The parts of Home that can be switched off in the content settings. */
+enum class HomeSectionOption(
+    val id: String,
+    @StringRes val title: Int,
+) {
+    SPEED_DIAL("speed_dial", R.string.speed_dial),
+    RECENTLY_PLAYED("recently_played", R.string.recently_played),
+    BLENDS("blend_playlists", R.string.blend),
+    QUICK_PICKS("quick_picks", R.string.quick_picks),
+    NEW_RELEASES("feed_releases", R.string.new_release_radar),
+    CONCERTS("feed_concerts", R.string.upcoming_concerts),
+    DAILY_DISCOVER("daily_discover", R.string.your_daily_discover),
+    KEEP_LISTENING("keep_listening", R.string.keep_listening),
+    MIXES("account_playlists", R.string.mixes),
+    FORGOTTEN_FAVORITES("forgotten_favorites", R.string.forgotten_favorites),
+    COMMUNITY("from_the_community", R.string.from_the_community),
+    SUGGESTIONS("similar_recommendation", R.string.home_section_suggestions),
+    YOUTUBE("home_page_section", R.string.home_section_youtube),
+    MOODS("mood_and_genres", R.string.mood_and_genres),
+}
+
+/** Keeps a new Home short: these repeat other sections or have a page of their own. */
+val DefaultHiddenHomeSections =
+    setOf(
+        HomeSectionOption.CONCERTS,
+        HomeSectionOption.KEEP_LISTENING,
+        HomeSectionOption.MIXES,
+        HomeSectionOption.FORGOTTEN_FAVORITES,
+        HomeSectionOption.COMMUNITY,
+        HomeSectionOption.SUGGESTIONS,
+    ).mapTo(mutableSetOf()) { it.id }.toSet()
+
 sealed class HomeSection(
     val id: String,
     val baseWeight: Int,
 ) {
+    /** The [HomeSectionOption] that switches this section on or off. */
+    val optionId: String get() = id.replace(Regex("_\\d+$"), "")
+
     data object SpeedDial : HomeSection("speed_dial", 100)
 
     data object RecentlyPlayed : HomeSection("recently_played", 95)
@@ -463,7 +501,7 @@ fun CommunityPlaylistCard(
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_widget_play),
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.play),
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(24.dp),
                     )
@@ -484,7 +522,7 @@ fun CommunityPlaylistCard(
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.radio),
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.start_radio),
                         tint = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.size(24.dp),
                     )
@@ -544,7 +582,7 @@ fun CommunityPlaylistCard(
                 ) {
                     Icon(
                         painter = painterResource(if (isBookmarked) R.drawable.library_add_check else R.drawable.library_add),
-                        contentDescription = null,
+                        contentDescription = stringResource(if (isBookmarked) R.string.remove_from_library else R.string.add_to_library),
                         tint = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.size(24.dp),
                     )
@@ -746,6 +784,7 @@ fun HomeScreen(
     val accountImageUrl by viewModel.accountImageUrl.collectAsStateWithLifecycle()
     val innerTubeCookie by rememberPreference(InnerTubeCookieKey, "")
     val (randomizeHomeOrder) = rememberPreference(RandomizeHomeOrderKey, true)
+    val (hiddenSections) = rememberPreference(HiddenHomeSectionsKey, DefaultHiddenHomeSections)
     val autoRadioQueue by rememberPreference(AutoRadioQueueKey, defaultValue = true)
 
     LaunchedEffect(Unit) { viewModel.loadHomeData() }
@@ -1095,6 +1134,7 @@ fun HomeScreen(
 
     val homeSections =
             remember(
+                hiddenSections,
                 randomizeHomeOrder,
                 randomSeed,
                 selectedChip,
@@ -1140,6 +1180,9 @@ fun HomeScreen(
 
             if (explorePage?.moodAndGenres != null) list.add(HomeSection.MoodAndGenres)
 
+            // A chosen chip (such as "Relax") asks for exactly those YouTube sections.
+            if (!chipActive) list.removeAll { section -> hiddenSections.any { section.optionId == it } }
+
             if (randomizeHomeOrder) {
                 list.sortedByDescending { section ->
                     // Use a stable seed for each section based on the session seed + section ID hash
@@ -1153,6 +1196,7 @@ fun HomeScreen(
                         when (section) {
                         HomeSection.SpeedDial,
                         HomeSection.RecentlyPlayed,
+                        HomeSection.BlendPlaylists,
                         HomeSection.QuickPicks,
                         HomeSection.DailyDiscover,
                         -> 500
@@ -1178,6 +1222,7 @@ fun HomeScreen(
                             // Range: [500-200, 500+400] = [300, 900]
                             HomeSection.SpeedDial,
                             HomeSection.RecentlyPlayed,
+                            HomeSection.BlendPlaylists,
                             HomeSection.QuickPicks,
                             HomeSection.DailyDiscover,
                             -> sectionRandom.nextInt(-200, 400)
@@ -1203,6 +1248,7 @@ fun HomeScreen(
                         mapOf(
                             HomeSection.SpeedDial to 100,
                             HomeSection.RecentlyPlayed to 95,
+                            HomeSection.BlendPlaylists to 92,
                             HomeSection.QuickPicks to 90,
                             HomeSection.FeedReleases to 88,
                             HomeSection.FeedConcerts to 87,
@@ -1953,7 +1999,7 @@ fun HomeScreen(
                                                 }
                                                 Spacer(modifier = Modifier.height(4.dp))
                                                 Text(blend.playlist.name, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                                                Text("${blend.songCount} songs • Blend", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                                                Text("${pluralStringResource(R.plurals.n_song, blend.songCount, blend.songCount)} • Blend", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                                             }
                                         }
                                     }
@@ -2028,7 +2074,7 @@ fun HomeScreen(
                                                     ) {
                                                         Icon(
                                                             painter = painterResource(R.drawable.more_vert),
-                                                            contentDescription = null,
+                                                            contentDescription = stringResource(R.string.more_options),
                                                         )
                                                     }
                                                 },
@@ -2354,7 +2400,7 @@ fun HomeScreen(
                                                     ) {
                                                         Icon(
                                                             painter = painterResource(R.drawable.more_vert),
-                                                            contentDescription = null,
+                                                            contentDescription = stringResource(R.string.more_options),
                                                         )
                                                     }
                                                 },
@@ -2582,7 +2628,7 @@ fun HomeScreen(
                                                         ) {
                                                             Icon(
                                                                 painter = painterResource(R.drawable.more_vert),
-                                                                contentDescription = null,
+                                                                contentDescription = stringResource(R.string.more_options),
                                                             )
                                                         }
                                                     },
@@ -3042,6 +3088,7 @@ fun HomeScreen(
                 visible = allLocalItems.isNotEmpty() || allYtItems.isNotEmpty(),
                 lazyListState = lazylistState,
                 icon = R.drawable.shuffle,
+                contentDescription = stringResource(R.string.shuffle),
                 onClick = {
                     if (!isListenTogetherGuest) {
                         val local =

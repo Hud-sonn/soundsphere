@@ -457,7 +457,7 @@ fun OnlineSearchResult(
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.more_vert),
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.more_options),
                     )
                 }
             },
@@ -561,7 +561,7 @@ fun OnlineSearchResult(
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.close),
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.clear_search),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -797,6 +797,7 @@ fun OnlineSearchResult(
             HideOnScrollFAB(
                 lazyListState = lazyListState,
                 icon = R.drawable.mic,
+                contentDescription = stringResource(R.string.recognize_music),
                 onClick = { navController.navigate("recognition") },
             )
         }

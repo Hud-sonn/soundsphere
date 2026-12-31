@@ -65,7 +65,7 @@ fun AuthRegisterScreen(
             Spacer(Modifier.height(32.dp))
 
             Text(
-                text = "Start Listening",
+                text = stringResource(R.string.auth_start_listening),
                 color = c.primaryText,
                 fontFamily = hankenGrotesk,
                 fontSize = 24.sp,
@@ -76,7 +76,7 @@ fun AuthRegisterScreen(
             Spacer(Modifier.height(8.dp))
 
             Text(
-                text = "Your sound journey begins here.",
+                text = stringResource(R.string.auth_start_listening_subtitle),
                 color = c.secondaryText,
                 fontFamily = hankenGrotesk,
                 fontSize = 16.sp,
@@ -86,20 +86,20 @@ fun AuthRegisterScreen(
             Spacer(Modifier.height(32.dp))
 
             AuthLabeledField(
-                label = "USERNAME",
+                label = stringResource(R.string.auth_username),
                 value = username,
                 onValueChange = { username = it },
-                placeholder = "Choose a name",
+                placeholder = stringResource(R.string.auth_username_placeholder),
                 imeAction = ImeAction.Next,
             )
 
             Spacer(Modifier.height(16.dp))
 
             AuthLabeledField(
-                label = "EMAIL ADDRESS",
+                label = stringResource(R.string.auth_email),
                 value = email,
                 onValueChange = { email = it },
-                placeholder = "you@example.com",
+                placeholder = stringResource(R.string.auth_email_placeholder),
                 keyboardType = KeyboardType.Email,
                 imeAction = ImeAction.Next,
             )
@@ -107,10 +107,10 @@ fun AuthRegisterScreen(
             Spacer(Modifier.height(16.dp))
 
             AuthLabeledField(
-                label = "PASSWORD",
+                label = stringResource(R.string.auth_password),
                 value = password,
                 onValueChange = { password = it },
-                placeholder = "Create a password",
+                placeholder = stringResource(R.string.auth_new_password_placeholder),
                 keyboardType = KeyboardType.Password,
                 imeAction = ImeAction.Done,
                 isPassword = true,
@@ -119,7 +119,7 @@ fun AuthRegisterScreen(
             Spacer(Modifier.height(10.dp))
 
             Text(
-                text = "A verification code will be sent to your email.",
+                text = stringResource(R.string.auth_verification_note),
                 color = c.secondaryText,
                 fontFamily = hankenGrotesk,
                 fontSize = 11.sp,
@@ -142,7 +142,7 @@ fun AuthRegisterScreen(
             Spacer(Modifier.height(24.dp))
 
             AuthPillButton(
-                label = "CREATE ACCOUNT",
+                label = stringResource(R.string.auth_create_account),
                 isLoading = isLoading,
                 onTap = { onRegister(username.trim(), email.trim(), password) },
             )
@@ -150,8 +150,8 @@ fun AuthRegisterScreen(
             Spacer(Modifier.height(24.dp))
 
             AuthFooter(
-                prompt = "Already have an account?",
-                actionLabel = "Log In",
+                prompt = stringResource(R.string.auth_already_have_account),
+                actionLabel = stringResource(R.string.auth_login_link),
                 onAction = onLogin,
             )
         }

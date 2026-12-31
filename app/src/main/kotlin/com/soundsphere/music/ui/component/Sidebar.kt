@@ -59,6 +59,7 @@ fun SoundsphereSidebar(
     listenTogetherInBottomNav: Boolean,
     updateAvailable: Boolean,
     announcementsUnseen: Boolean,
+    notificationsUnread: Boolean,
     isLoggedIn: Boolean,
     onNavigate: (String) -> Unit,
     onShowAnnouncements: () -> Unit,
@@ -73,7 +74,7 @@ fun SoundsphereSidebar(
             accountName != "Guest" -> accountName
             soundsphereUsername.isNotBlank() -> soundsphereUsername
             isLoggedIn -> stringResource(R.string.soundsphere_account)
-            else -> "Guest"
+            else -> stringResource(R.string.guest)
         }
     val subtitle =
         when {
@@ -137,8 +138,8 @@ fun SoundsphereSidebar(
                         )
                     }
                 }
-                // Red dot over the profile avatar when there are unread announcements
-                if (announcementsUnseen) {
+                // Red dot over the profile avatar when there is unread news
+                if (announcementsUnseen || notificationsUnread) {
                     Box(
                         modifier =
                             Modifier
@@ -177,6 +178,17 @@ fun SoundsphereSidebar(
             label = R.string.profile,
             selected = currentRoute == "account_settings",
             onClick = { onNavigate("account_settings") },
+        )
+        DrawerItem(
+            icon = R.drawable.notification,
+            label = R.string.notifications,
+            selected = currentRoute == "notifications",
+            onClick = { onNavigate("notifications") },
+            badge = {
+                if (notificationsUnread) {
+                    Badge()
+                }
+            },
         )
         DrawerItem(
             icon = R.drawable.stats,

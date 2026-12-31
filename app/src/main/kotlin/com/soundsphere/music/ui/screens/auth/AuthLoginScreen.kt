@@ -64,7 +64,7 @@ fun AuthLoginScreen(
             Spacer(Modifier.height(32.dp))
 
             Text(
-                text = "Welcome Back",
+                text = stringResource(R.string.auth_welcome_back),
                 color = c.primaryText,
                 fontFamily = hankenGrotesk,
                 fontSize = 32.sp,
@@ -75,7 +75,7 @@ fun AuthLoginScreen(
             Spacer(Modifier.height(8.dp))
 
             Text(
-                text = "The music missed you.",
+                text = stringResource(R.string.auth_welcome_back_subtitle),
                 color = c.secondaryText,
                 fontFamily = hankenGrotesk,
                 fontSize = 18.sp,
@@ -85,10 +85,10 @@ fun AuthLoginScreen(
             Spacer(Modifier.height(40.dp))
 
             AuthLabeledField(
-                label = "EMAIL ADDRESS",
+                label = stringResource(R.string.auth_email),
                 value = email,
                 onValueChange = { email = it },
-                placeholder = "your@email.com",
+                placeholder = stringResource(R.string.auth_email_placeholder),
                 keyboardType = KeyboardType.Email,
                 imeAction = ImeAction.Next,
             )
@@ -96,7 +96,7 @@ fun AuthLoginScreen(
             Spacer(Modifier.height(16.dp))
 
             AuthLabeledField(
-                label = "PASSWORD",
+                label = stringResource(R.string.auth_password),
                 value = password,
                 onValueChange = { password = it },
                 placeholder = "••••••••",
@@ -107,7 +107,7 @@ fun AuthLoginScreen(
 
             // Forgot password link
             Text(
-                text = "Forgot Password?",
+                text = stringResource(R.string.auth_forgot_password),
                 color = c.secondaryText,
                 fontFamily = hankenGrotesk,
                 fontSize = 10.sp,
@@ -134,7 +134,7 @@ fun AuthLoginScreen(
             Spacer(Modifier.height(28.dp))
 
             AuthPillButton(
-                label = "LOG IN",
+                label = stringResource(R.string.auth_login),
                 isLoading = isLoading,
                 onTap = { onLogin(email.trim(), password) },
             )
@@ -142,8 +142,8 @@ fun AuthLoginScreen(
             Spacer(Modifier.height(24.dp))
 
             AuthFooter(
-                prompt = "New here?",
-                actionLabel = "Create Account",
+                prompt = stringResource(R.string.auth_new_here),
+                actionLabel = stringResource(R.string.auth_create_account_link),
                 onAction = onCreateAccount,
             )
         }

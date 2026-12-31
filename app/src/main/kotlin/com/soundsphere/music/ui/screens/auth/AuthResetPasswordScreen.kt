@@ -25,12 +25,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.soundsphere.music.R
 import com.soundsphere.music.ui.theme.hankenGrotesk
 
 @Composable
@@ -54,7 +56,7 @@ fun AuthResetPasswordScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                text = "Reset Password",
+                text = stringResource(R.string.auth_reset_password_title),
                 color = c.primaryText,
                 fontFamily = hankenGrotesk,
                 fontSize = 28.sp,
@@ -65,7 +67,7 @@ fun AuthResetPasswordScreen(
             Spacer(Modifier.height(10.dp))
 
             Text(
-                text = "Enter the code sent to $email and your new password.",
+                text = stringResource(R.string.auth_reset_password_subtitle, email),
                 color = c.secondaryText,
                 fontFamily = hankenGrotesk,
                 fontSize = 14.sp,
@@ -108,10 +110,10 @@ fun AuthResetPasswordScreen(
             Spacer(Modifier.height(16.dp))
 
             AuthLabeledField(
-                label = "NEW PASSWORD",
+                label = stringResource(R.string.auth_new_password),
                 value = newPassword,
                 onValueChange = { newPassword = it },
-                placeholder = "Enter new password",
+                placeholder = stringResource(R.string.auth_new_password_hint),
                 keyboardType = KeyboardType.Password,
                 imeAction = ImeAction.Done,
                 isPassword = true,
@@ -131,7 +133,7 @@ fun AuthResetPasswordScreen(
             Spacer(Modifier.height(28.dp))
 
             AuthPillButton(
-                label = "RESET PASSWORD",
+                label = stringResource(R.string.auth_reset_password),
                 isLoading = isLoading,
                 onTap = { onReset(otp, newPassword) },
             )
@@ -139,7 +141,7 @@ fun AuthResetPasswordScreen(
             Spacer(Modifier.height(16.dp))
 
             Text(
-                text = "← Back",
+                text = stringResource(R.string.auth_back),
                 color = c.outline,
                 fontFamily = hankenGrotesk,
                 fontSize = 13.sp,
