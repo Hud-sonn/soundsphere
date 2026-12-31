@@ -56,8 +56,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git config --global user.name "mostafaalagamy"
-          git config --global user.email "mostafaalagamy@email.com"
+          git config --global user.name "Hud-sonn"
+          git config --global user.email "190038012+Hud-sonn@users.noreply.github.com"
 
           git add app/src/main/assets/player_configs.json app/src/main/assets/player_dates.json
           git commit -m "chore: update player configs from upstream"
