@@ -30,7 +30,6 @@ import com.soundsphere.music.ui.screens.artist.ArtistItemsScreen
 import com.soundsphere.music.ui.screens.artist.ArtistScreen
 import com.soundsphere.music.ui.screens.artist.ArtistSongsScreen
 import com.soundsphere.music.ui.screens.auth.AuthFlowScreen
-import com.soundsphere.music.ui.screens.auth.SoundsphereSplashLogo
 import com.soundsphere.music.ui.screens.equalizer.EqScreen
 import com.soundsphere.music.ui.screens.equalizer.wizard.WizardScreen
 import com.soundsphere.music.ui.screens.library.LibraryScreen
@@ -78,15 +77,9 @@ fun NavGraphBuilder.navigationBuilder(
     activity: Activity,
     snackbarHostState: SnackbarHostState,
     authViewModel: AuthViewModel,
-    splashExiting: Boolean = false,
 ) {
-    // Account gate routes: Splash holds while the stored token is read, Auth shows
-    // the Soundsphere account flow (register/login/OTP). Kept distinct from the
-    // YouTube Music WebView login route ("login").
-    composable(Screens.Splash.route) {
-        SoundsphereSplashLogo(exiting = splashExiting)
-    }
-
+    // Account gate: the Soundsphere account flow (register/login/OTP). Kept distinct
+    // from the YouTube Music WebView login route ("login").
     composable(Screens.Auth.route) {
         AuthFlowScreen(authViewModel = authViewModel)
     }

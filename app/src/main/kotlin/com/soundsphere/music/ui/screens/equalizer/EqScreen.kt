@@ -52,6 +52,7 @@ import com.soundsphere.music.R
 import com.soundsphere.music.data.PAYMENTS_ENABLED
 import com.soundsphere.music.eq.data.OutputRoute
 import com.soundsphere.music.eq.data.SavedEQProfile
+import com.soundsphere.music.ui.component.screenBackgroundColor
 import timber.log.Timber
 
 /**
@@ -192,6 +193,7 @@ private fun EqScreenContent(
     onDeleteProfile: (String) -> Unit
 ) {
     Scaffold(
+        containerColor = screenBackgroundColor(),
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.equalizer_header)) },

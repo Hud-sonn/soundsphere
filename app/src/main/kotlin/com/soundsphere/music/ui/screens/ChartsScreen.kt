@@ -74,6 +74,7 @@ import com.soundsphere.music.ui.component.LocalMenuState
 import com.soundsphere.music.ui.component.NavigationTitle
 import com.soundsphere.music.ui.component.YouTubeGridItem
 import com.soundsphere.music.ui.component.YouTubeListItem
+import com.soundsphere.music.ui.component.screenBackgroundColor
 import com.soundsphere.music.ui.component.shimmer.GridItemPlaceHolder
 import com.soundsphere.music.ui.component.shimmer.ShimmerHost
 import com.soundsphere.music.ui.component.shimmer.TextPlaceholder
@@ -108,6 +109,7 @@ fun ChartsScreen(
     }
 
     Scaffold(
+        containerColor = screenBackgroundColor(),
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.charts)) },

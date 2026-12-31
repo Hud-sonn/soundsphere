@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.res.stringResource
 import com.soundsphere.music.LocalPlayerAwareWindowInsets
 import com.soundsphere.music.R
+import com.soundsphere.music.ui.component.screenBackgroundColor
 
 /**
  * EQ Wizard - Device Setup Flow
@@ -63,6 +64,7 @@ private fun WizardScreenContent(
     onNavigateBack: () -> Unit
 ) {
     Scaffold(
+        containerColor = screenBackgroundColor(),
         topBar = {
             TopAppBar(
                 title = {

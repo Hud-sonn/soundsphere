@@ -7,6 +7,7 @@ package com.soundsphere.music.ui.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -33,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -86,11 +88,14 @@ fun SoundsphereSidebar(
         modifier = Modifier.width(300.dp),
         drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        // Profile header — identity context only, not tappable
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    .clickable(
+                        onClickLabel = stringResource(R.string.account_settings),
+                        role = Role.Button,
+                    ) { onNavigate("account_settings") }
                     .padding(horizontal = 20.dp, vertical = 24.dp),
         ) {
             Box(

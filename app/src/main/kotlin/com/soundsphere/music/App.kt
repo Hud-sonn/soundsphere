@@ -10,6 +10,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import android.widget.Toast
 import androidx.work.WorkManager
 import coil3.ImageLoader
@@ -95,7 +96,7 @@ class App :
 
         // Plant logging BEFORE cipher init so the synchronous config-store load
         // (bundled asset + cached overlay) is captured, not just the async remote refresh.
-        Timber.plant(Timber.DebugTree())
+        Timber.plant(if (BuildConfig.DEBUG) Timber.DebugTree() else ReleaseLogTree())
 
         // Initialize cipher deobfuscator for WEB_REMIX streaming
         CipherDeobfuscator.initialize(this)
@@ -397,4 +398,9 @@ class App :
             Timber.d("forgetAccount: Logout process complete")
         }
     }
+}
+
+/** Released apps only log problems: the detailed log is noise and can reveal what someone plays. */
+private class ReleaseLogTree : Timber.DebugTree() {
+    override fun isLoggable(tag: String?, priority: Int) = priority >= Log.WARN
 }

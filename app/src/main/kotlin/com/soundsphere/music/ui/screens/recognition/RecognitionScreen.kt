@@ -84,6 +84,7 @@ import com.soundsphere.music.LocalDatabase
 import com.soundsphere.music.R
 import com.soundsphere.music.db.entities.RecognitionHistory
 import com.soundsphere.music.ui.component.IconButton
+import com.soundsphere.music.ui.component.screenBackgroundColor
 import com.soundsphere.music.ui.theme.thumbnailCornerRadius
 import com.soundsphere.music.ui.utils.backToMain
 import com.soundsphere.music.utils.SearchRoutes
@@ -200,6 +201,7 @@ fun RecognitionScreen(
     }
 
     Scaffold(
+        containerColor = screenBackgroundColor(),
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.recognize_music)) },

@@ -9,6 +9,26 @@ recorded here before the task is marked done — a short, concrete bullet
 with the area, what changed, and push status (`pushed` / `local`).
 Newest date block goes on top.
 
+### 2026-12-31 — v1.2.5: wallpaper, faster opening, sync and in-app releases (pushed)
+- `fix(theme): wallpaper in pure black mode` (pushed) — a picked wallpaper now shows in Pure black mode, where it was silently hidden. It is also easier to see in dark modes.
+- `fix(theme): wallpaper on more screens` (pushed) — the Search tab, Charts, Recognize Music and the Equalizer no longer paint over the wallpaper.
+- `feat(home): play new releases in the app` (pushed) — tapping a release on Home finds it on YouTube Music and plays it, instead of opening iTunes or Deezer. The smaller cards can be tapped too.
+- `fix(listen): skip votes` (pushed, `soundsphere-listen`) — votes to skip a song now reach everyone in the room; the server could not read them or send the result.
+- `perf(app): faster opening` (pushed) — the app opens with the songs saved on the phone and no longer waits for the server or YouTube first. On the test emulator: about 8 s to 5 s, and 12 s to 5 s with a slow server.
+- `fix(ui): pop-up messages` (pushed) — short messages at the bottom of the main screens were drawn off the top of the screen; they now show above the player.
+- `fix(ui): account settings` (pushed) — text no longer touches the screen edge and the player no longer covers the end of the page.
+- `chore(playback): built-in player list` (pushed) — refreshed from 190 to 773 entries. The GitHub job that updates it was switched off (`disabled_fork`) and is now turned on (live, 2026-12-31).
+- `ci(playback): player-list commits` (pushed) — the job that updates the player list now commits under the repo owner's GitHub name instead of a Metrolist developer's.
+- `feat(sync): status in account settings` (pushed) — shows when the last sync was, problems and how many changes are waiting, with a "Sync now" button.
+- `fix(sync): keep unsent changes` (pushed) — an expired session no longer throws away changes that were not sent; they go out when the same person signs in again, and are dropped if someone else does. Waiting changes are also sent as soon as the internet is back.
+- `feat(settings): search` (pushed) — a search button on the settings page finds settings by name and opens their page.
+- `feat(sidebar): profile header` (pushed) — tapping the profile at the top of the sidebar opens account settings.
+- `fix(ui): announcements` (pushed) — closing one no longer brings up the next when the screen is recreated.
+- `fix(logging): quieter releases` (pushed) — released apps only log warnings and errors, and leftover debug prints are gone.
+- `ci(tests): unit tests` (pushed) — GitHub now runs the unit tests on every push.
+- `chore(repo): sponsor button` (pushed) — removed `.github/FUNDING.yml`, which sent donations to a Metrolist developer.
+- `chore(release): v1.2.5` (pushed) — versionCode 15; bumped at the owner's request.
+
 ### 2026-12-28 — v1.2.4: audit fixes, longer sessions, wallpaper (pushed)
 - `docs(audit): backend, app, UI and feature review` (pushed) — findings and a staged fix plan written to `IMPROVEMENT_AUDIT.md` in the private `soundsphere-backend` repo.
 - `fix(backend): Stage 1 hardening` (pushed, `soundsphere-backend`) — internal docs need `DOCS_PASSWORD`, stricter input checks, sessions end on password reset, account limits enforced on every route, dependencies upgraded, 15 regression tests in `tests/`.

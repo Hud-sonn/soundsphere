@@ -261,6 +261,7 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     companion object {
+        private const val MAX_SPLASH_HOLD_MS = 2000L
         private const val ACTION_SEARCH = "com.soundsphere.music.action.SEARCH"
         private const val ACTION_LIBRARY = "com.soundsphere.music.action.LIBRARY"
         const val ACTION_RECOGNITION = "com.soundsphere.music.action.RECOGNITION"
@@ -302,11 +303,9 @@ class MainActivity : ComponentActivity() {
      */
     private val authViewModel: AuthViewModel by viewModels()
 
-    // Native-splash hold state: while logged in the splash stays on screen until
-    // Home's initial load (network home page included) completes, so no blank
-    // frame appears between the splash and the first home sections. A deadline
-    // bounds the hold so the splash can never get stuck (e.g. Home is not the
-    // default tab and never composes).
+    // Native-splash hold state: while logged in the splash stays on screen until the
+    // songs saved on the phone are on Home; what comes from the internet fills in later.
+    // A deadline bounds the hold, e.g. when Home is not the default tab and never loads.
     private var homeLoadCompleted by mutableStateOf(false)
     private var splashHoldDeadline by mutableStateOf(0L)
 
@@ -481,12 +480,7 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Hold the native splash (logo on dark background) until the stored auth token
-        // has been read, so the gate never flashes an auth/home screen before routing.
-        // While logged in, additionally hold until Home's initial load finishes so the
-        // splash transitions straight into fully loaded content (bounded by a deadline).
         installSplashScreen().setKeepOnScreenCondition {
-            if (!authViewModel.authChecked.value) return@setKeepOnScreenCondition true
             if (!authViewModel.isLoggedIn.value) return@setKeepOnScreenCondition false
             val deadline = splashHoldDeadline
             if (deadline == 0L) return@setKeepOnScreenCondition true
@@ -690,6 +684,9 @@ class MainActivity : ComponentActivity() {
             rememberPreference(SeenAnnouncementIdsKey, defaultValue = "")
         var announcements by remember { mutableStateOf<List<AnnouncementMessage>>(emptyList()) }
         var showAnnouncementSheet by remember { mutableStateOf(false) }
+        // Survives the screen being recreated (rotation, display size), so closing one
+        // announcement doesn't bring up the next until the app is opened again.
+        var launchAnnouncementClosed by rememberSaveable { mutableStateOf(false) }
         var showAnnouncementsScreen by remember { mutableStateOf(false) }
 
         LaunchedEffect(Unit) {
@@ -703,7 +700,7 @@ class MainActivity : ComponentActivity() {
                                 .filter { it.isNotBlank() }
                                 .toSet()
                         val unseen = MessageService.unseenMessages(messages, seen)
-                        if (unseen.isNotEmpty()) {
+                        if (unseen.isNotEmpty() && !launchAnnouncementClosed) {
                             announcements = messages
                             // The feed was already requested (e.g. via the system
                             // notification), so skip the launch sheet.
@@ -788,7 +785,8 @@ class MainActivity : ComponentActivity() {
         val (wallpaperBackground) = rememberPreference(WallpaperBackgroundKey, defaultValue = false)
         val (wallpaperBlur) = rememberPreference(WallpaperBlurKey, defaultValue = DEFAULT_WALLPAPER_BLUR)
         val (wallpaperDim) = rememberPreference(WallpaperDimKey, defaultValue = DEFAULT_WALLPAPER_DIM)
-        val showWallpaper = wallpaperBackground && wallpaperUri.isNotBlank() && !pureBlack
+        // Shown in pure black mode too: a picked picture that never appears looks broken.
+        val showWallpaper = wallpaperBackground && wallpaperUri.isNotBlank()
         val (soundsphereAvatarUrl) = rememberPreference(SoundsphereAvatarUrlKey, defaultValue = "")
 
         val showChangelog = rememberSaveable { mutableStateOf(false) }
@@ -858,7 +856,6 @@ class MainActivity : ComponentActivity() {
             themeVariant = themeVariant,
         ) {
             val isLoggedIn by authViewModel.isLoggedIn.collectAsStateWithLifecycle()
-            val authChecked by authViewModel.authChecked.collectAsStateWithLifecycle()
 
             val currentDensity = LocalDensity.current
             val windowInfo = LocalWindowInfo.current
@@ -924,13 +921,11 @@ class MainActivity : ComponentActivity() {
                 val accountName by homeViewModel.accountName.collectAsStateWithLifecycle()
                 val soundsphereLoggedIn by authRepository.isLoggedIn.collectAsStateWithLifecycle()
                 val homeIsLoading by homeViewModel.isLoading.collectAsStateWithLifecycle()
-                val isHomePageLoading by homeViewModel.isHomePageLoading.collectAsStateWithLifecycle()
 
-                // Releases the native-splash hold once Home's initial load has
-                // completed, so the splash dismisses straight into loaded content.
+                // Releases the native-splash hold once Home's local sections are loaded.
                 var homeLoadingStarted by remember { mutableStateOf(false) }
-                LaunchedEffect(isHomePageLoading) {
-                    if (isHomePageLoading) {
+                LaunchedEffect(homeIsLoading) {
+                    if (homeIsLoading) {
                         homeLoadingStarted = true
                     } else if (homeLoadingStarted) {
                         homeLoadCompleted = true
@@ -1006,29 +1001,20 @@ class MainActivity : ComponentActivity() {
                         NavigationTab.SEARCH -> Screens.Search.route
                     }
 
-                val authGateRoutes = listOf(Screens.Splash.route, Screens.Auth.route)
+                val authGateRoutes = listOf(Screens.Auth.route)
 
-                // When true, the splash logo plays its fade + zoom + exit before
-                // the navigation below leaves the Splash route.
-                var splashExiting by remember { mutableStateOf(false) }
-
-                // Keep the current destination in line with the auth state: hold the splash
-                // while the token check runs, show the account gate when logged out, and
-                // jump into the default tab once logged in (covers login, logout and 401).
-                LaunchedEffect(authChecked, isLoggedIn) {
-                    if (!authChecked) return@LaunchedEffect
+                // Keep the current destination in line with the auth state: show
+                // the account gate when logged out, and jump into the default tab once
+                // logged in (covers login, logout and 401).
+                LaunchedEffect(isLoggedIn) {
                     val currentRoute = navController.currentDestination?.route
                     if (isLoggedIn) {
                         // Arm the native-splash hold deadline once, so the splash is
                         // released even if Home's initial load never runs.
                         if (splashHoldDeadline == 0L) {
-                            splashHoldDeadline = SystemClock.uptimeMillis() + 5_000L
+                            splashHoldDeadline = SystemClock.uptimeMillis() + MAX_SPLASH_HOLD_MS
                         }
                         if (currentRoute in authGateRoutes && currentRoute != homeRoute) {
-                            if (currentRoute == Screens.Splash.route && !splashExiting) {
-                                splashExiting = true
-                                delay(SplashExitAnimationMillis.toLong())
-                            }
                             navController.navigate(homeRoute) {
                                 popUpTo(navController.graph.startDestinationId) { inclusive = true }
                                 launchSingleTop = true
@@ -1038,10 +1024,6 @@ class MainActivity : ComponentActivity() {
                         // account gate was showing; now that we're logged in, deliver it.
                         routePendingShareRoute(navController)
                     } else if (currentRoute !in authGateRoutes) {
-                        if (currentRoute == Screens.Splash.route && !splashExiting) {
-                            splashExiting = true
-                            delay(SplashExitAnimationMillis.toLong())
-                        }
                         // Stop playback and clear the queue on logout so the music
                         // doesn't keep playing after the session ends (mirrors the
                         // full-screen player's dismiss behaviour).
@@ -1385,6 +1367,7 @@ class MainActivity : ComponentActivity() {
                                 // next one current, and it would inherit the already hidden sheet,
                                 // leaving an invisible window that swallows all input.
                                 showAnnouncementSheet = false
+                                launchAnnouncementClosed = true
                                 setSeenAnnouncementIds(
                                     (seenAnnouncementIdSet + currentAnnouncement.id).joinToString(","),
                                 )
@@ -1411,7 +1394,7 @@ class MainActivity : ComponentActivity() {
                     ModalNavigationDrawer(
                         drawerState = drawerState,
                         // The sidebar must not be swipeable on auth-gated routes:
-                        // Splash and Auth must stay full-screen with no drawer access.
+                        // Auth must stay full-screen with no drawer access.
                         gesturesEnabled = (navBackStackEntry?.destination?.route ?: "") !in authGateRoutes,
                         drawerContent = {
                             SoundsphereSidebar(
@@ -1425,7 +1408,7 @@ class MainActivity : ComponentActivity() {
                                 onNavigate = { route ->
                                     coroutineScope.launch {
                                         // Defensive auth gate: never navigate away from
-                                        // Splash/Auth via the drawer, even if the gesture
+                                        // Auth via the drawer, even if the gesture
                                         // guard above is bypassed by another trigger path.
                                         if ((navBackStackEntry?.destination?.route ?: "") in authGateRoutes) {
                                             drawerState.close()
@@ -1450,7 +1433,6 @@ class MainActivity : ComponentActivity() {
                         },
                     ) {
                     Scaffold(
-                        snackbarHost = { SnackbarHost(snackbarHostState) },
                         containerColor =
                             if (showWallpaper) {
                                 Color.Transparent
@@ -1767,7 +1749,6 @@ class MainActivity : ComponentActivity() {
                                     navController = navController,
                                     startDestination =
                                         when {
-                                            !authChecked -> Screens.Splash.route
                                             !isLoggedIn -> Screens.Auth.route
                                             else -> homeRoute
                                         },
@@ -1820,7 +1801,6 @@ class MainActivity : ComponentActivity() {
                                         activity = this@MainActivity,
                                         snackbarHostState = snackbarHostState,
                                         authViewModel = authViewModel,
-                                        splashExiting = splashExiting,
                                     )
                                 }
                             }
@@ -1862,6 +1842,18 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+
+                    // Not in the Scaffold's slot: that places messages above the bottom bar, which
+                    // holds the full-height player here, so they would end up off the screen.
+                    SnackbarHost(
+                        hostState = snackbarHostState,
+                        modifier =
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .windowInsetsPadding(
+                                    playerAwareWindowInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+                                ),
+                    )
 
                     AnimatedVisibility(
                         visible = showPostLoginSplash,

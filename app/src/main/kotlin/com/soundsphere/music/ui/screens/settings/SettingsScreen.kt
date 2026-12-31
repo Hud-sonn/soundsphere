@@ -10,9 +10,11 @@ import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -21,11 +23,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -56,6 +63,13 @@ fun SettingsScreen(
     val context = LocalContext.current
     val isAndroid12OrLater = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     var showUpdateChangelog by remember { mutableStateOf(false) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val closeSearch = {
+        searching = false
+        query = ""
+    }
+    BackHandler(enabled = searching, onBack = closeSearch)
     val hasAndroidAuto = remember {
         try {
             context.packageManager.getPackageInfo(
@@ -80,6 +94,11 @@ fun SettingsScreen(
                 )
             )
         )
+
+        if (searching) {
+            SettingsSearchResults(query = query, onOpen = { navController.navigate(it) })
+            return@Column
+        }
 
         // User Interface Section
         Material3SettingsGroup(
@@ -316,17 +335,56 @@ fun SettingsScreen(
     }
 
     TopAppBar(
-        title = { Text(stringResource(R.string.settings)) },
+        title = {
+            if (searching) {
+                SettingsSearchField(query = query, onQueryChange = { query = it })
+            } else {
+                Text(stringResource(R.string.settings))
+            }
+        },
         navigationIcon = {
             IconButton(
-                onClick = navController::navigateUp,
+                onClick = { if (searching) closeSearch() else navController.navigateUp() },
                 onLongClick = navController::backToMain
             ) {
                 Icon(
                     painterResource(R.drawable.arrow_back),
-                    contentDescription = null
+                    contentDescription = stringResource(R.string.cd_back)
                 )
             }
+        },
+        actions = {
+            if (!searching) {
+                IconButton(onClick = { searching = true }, onLongClick = {}) {
+                    Icon(
+                        painterResource(R.drawable.search),
+                        contentDescription = stringResource(R.string.settings_search)
+                    )
+                }
+            }
         }
+    )
+}
+
+@Composable
+private fun SettingsSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    TextField(
+        value = query,
+        onValueChange = onQueryChange,
+        placeholder = { Text(stringResource(R.string.settings_search)) },
+        singleLine = true,
+        colors =
+            TextFieldDefaults.colors(
+                focusedContainerColor = Color.Transparent,
+                unfocusedContainerColor = Color.Transparent,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+            ),
+        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
     )
 }

@@ -1297,7 +1297,25 @@
     <string name="wallpaper_remove">Remove</string>
     <string name="wallpaper_blur">Blur</string>
     <string name="wallpaper_brightness">Picture brightness</string>
-    <string name="wallpaper_pure_black_note">Pure black hides the wallpaper. Pick another mode to see it.</string>
     <string name="wallpaper_preview_title">Your music</string>
     <string name="wallpaper_preview_subtitle">This is how text will look</string>
+
+    <!-- Account sync status -->
+    <string name="sync_status_title">Sync</string>
+    <string name="sync_now">Sync now</string>
+    <string name="sync_status_syncing">Syncing…</string>
+    <string name="sync_status_failed">The last sync didn\'t finish. Check your internet and try again.</string>
+    <string name="sync_status_last">Last synced %s</string>
+    <string name="sync_status_never">Not synced yet</string>
+    <plurals name="sync_status_pending">
+        <item quantity="one">%d change waiting to be sent</item>
+        <item quantity="other">%d changes waiting to be sent</item>
+    </plurals>
+
+    <!-- Settings search -->
+    <string name="settings_search">Search settings</string>
+    <string name="settings_search_empty">No settings found</string>
+
+    <!-- New releases on Home -->
+    <string name="release_not_found">This release isn\'t available to play yet</string>
 </resources>

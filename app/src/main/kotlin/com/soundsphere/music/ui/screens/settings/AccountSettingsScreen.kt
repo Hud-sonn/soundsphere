@@ -6,17 +6,21 @@
 package com.soundsphere.music.ui.screens.settings
 
 import android.content.Intent
+import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -46,6 +50,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -60,6 +65,7 @@ import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import com.soundsphere.innertube.YouTube
 import com.soundsphere.innertube.utils.parseCookieString
+import com.soundsphere.music.LocalPlayerAwareWindowInsets
 import com.soundsphere.music.api.CloudinaryUploader
 import com.soundsphere.music.LocalPlayerConnection
 import com.soundsphere.music.R
@@ -139,7 +145,11 @@ fun AccountSettingsScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .windowInsetsPadding(
+                    LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                )
                 .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
         ) {
             // Logout confirmation dialog
             if (showLogoutDialog) {
@@ -570,6 +580,16 @@ fun AccountSettingsScreen(
                         onClick = { showEditAccountDialog = true }
                     ),
                     Material3SettingsItem(
+                        title = { Text(stringResource(R.string.sync_status_title)) },
+                        description = { SyncStatusText(authViewModel) },
+                        trailingContent = {
+                            val syncing by authViewModel.isSyncing.collectAsStateWithLifecycle()
+                            TextButton(enabled = !syncing, onClick = authViewModel::syncNow) {
+                                Text(stringResource(R.string.sync_now))
+                            }
+                        },
+                    ),
+                    Material3SettingsItem(
                         title = { Text(stringResource(R.string.auth_account_title)) },
                         trailingContent = {
                             OutlinedButton(
@@ -707,4 +727,27 @@ fun AccountSettingsScreen(
             Spacer(Modifier.height(24.dp))
         }
     }
+}
+
+@Composable
+private fun SyncStatusText(authViewModel: AuthViewModel) {
+    val syncing by authViewModel.isSyncing.collectAsStateWithLifecycle()
+    val pending by authViewModel.pendingChanges.collectAsStateWithLifecycle()
+    val lastSyncedAt by authViewModel.lastSyncedAt.collectAsStateWithLifecycle()
+    val error by authViewModel.lastSyncError.collectAsStateWithLifecycle()
+
+    val lines =
+        buildList {
+            when {
+                syncing -> add(stringResource(R.string.sync_status_syncing))
+                error != null -> add(stringResource(R.string.sync_status_failed))
+            }
+            lastSyncedAt?.let {
+                val now = System.currentTimeMillis()
+                val time = DateUtils.getRelativeTimeSpanString(it, now, DateUtils.MINUTE_IN_MILLIS)
+                add(stringResource(R.string.sync_status_last, time.toString()))
+            }
+            if (pending > 0) add(pluralStringResource(R.plurals.sync_status_pending, pending, pending))
+        }
+    Text(lines.ifEmpty { listOf(stringResource(R.string.sync_status_never)) }.joinToString("\n"))
 }

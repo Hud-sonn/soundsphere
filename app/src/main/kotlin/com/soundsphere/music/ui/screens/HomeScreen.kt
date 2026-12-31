@@ -9,6 +9,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -47,6 +48,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -111,6 +113,7 @@ import com.soundsphere.music.LocalListenTogetherManager
 import com.soundsphere.music.LocalPlayerAwareWindowInsets
 import com.soundsphere.music.LocalPlayerConnection
 import com.soundsphere.music.R
+import com.soundsphere.music.api.FeedRelease
 import com.soundsphere.music.constants.AutoRadioQueueKey
 import com.soundsphere.music.constants.GridItemSize
 import com.soundsphere.music.constants.GridItemsSizeKey
@@ -161,6 +164,7 @@ import com.soundsphere.music.ui.menu.YouTubePlaylistMenu
 import com.soundsphere.music.ui.menu.YouTubeSongMenu
 import com.soundsphere.music.ui.utils.SnapLayoutInfoProvider
 import com.soundsphere.music.ui.utils.resize
+import com.soundsphere.music.utils.findReleaseOnYouTube
 import com.soundsphere.music.utils.joinByBullet
 import com.soundsphere.music.utils.joinToArtistString
 import com.soundsphere.music.utils.makeTimeString
@@ -797,6 +801,23 @@ fun HomeScreen(
         }
 
     val scope = rememberCoroutineScope()
+
+    var loadingRelease by remember { mutableStateOf<FeedRelease?>(null) }
+    val releaseNotFound = stringResource(R.string.release_not_found)
+    val playRelease: (FeedRelease) -> Unit = { release ->
+        if (!isListenTogetherGuest && loadingRelease == null) {
+            scope.launch {
+                loadingRelease = release
+                val found = findReleaseOnYouTube(release)
+                loadingRelease = null
+                when (val item = found.getOrNull()) {
+                    is AlbumItem -> playerConnection.playQueue(YouTubeAlbumRadio(item.playlistId))
+                    is SongItem -> playerConnection.playQueue(YouTubeQueue.radio(item.toMediaMetadata()))
+                    else -> snackbarHostState.showSnackbar(releaseNotFound)
+                }
+            }
+        }
+    }
     // Track randomization job
     var randomizeJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
@@ -2641,12 +2662,7 @@ fun HomeScreen(
                                         CardDefaults.cardColors(
                                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                         ),
-                                    onClick = {
-                                        latest.url?.let { url ->
-                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                                            context.startActivity(intent)
-                                        }
-                                    },
+                                    onClick = { playRelease(latest) },
                                 ) {
                                     Row(
                                         modifier =
@@ -2655,18 +2671,10 @@ fun HomeScreen(
                                                 .padding(12.dp),
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
-                                        AsyncImage(
-                                            model =
-                                                ImageRequest.Builder(LocalContext.current)
-                                                    .data(latest.artwork)
-                                                    .crossfade(true)
-                                                    .build(),
-                                            contentDescription = latest.title,
-                                            contentScale = ContentScale.Crop,
-                                            modifier =
-                                                Modifier
-                                                    .size(88.dp)
-                                                    .clip(RoundedCornerShape(12.dp)),
+                                        ReleaseArtwork(
+                                            release = latest,
+                                            loading = loadingRelease == latest,
+                                            modifier = Modifier.size(88.dp).clip(RoundedCornerShape(12.dp)),
                                         )
                                         Column(
                                             modifier = Modifier.weight(1f),
@@ -2728,22 +2736,15 @@ fun HomeScreen(
                                                 modifier =
                                                     Modifier
                                                         .width(140.dp)
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .clickable { playRelease(release) }
                                                         .padding(horizontal = 4.dp),
                                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                                             ) {
-                                                AsyncImage(
-                                                    model =
-                                                        ImageRequest.Builder(LocalContext.current)
-                                                            .data(release.artwork)
-                                                            .crossfade(true)
-                                                            .build(),
-                                                    contentDescription = release.title,
-                                                    contentScale = ContentScale.Crop,
-                                                    modifier =
-                                                        Modifier
-                                                            .fillMaxWidth()
-                                                            .aspectRatio(1f)
-                                                            .clip(RoundedCornerShape(8.dp)),
+                                                ReleaseArtwork(
+                                                    release = release,
+                                                    loading = loadingRelease == release,
+                                                    modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp)),
                                                 )
                                                 Text(
                                                     text = release.title,
@@ -3115,6 +3116,34 @@ fun HomeScreen(
                     navController.navigate("recognition")
                 },
             )
+        }
+    }
+}
+
+@Composable
+private fun ReleaseArtwork(
+    release: FeedRelease,
+    loading: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        AsyncImage(
+            model =
+                ImageRequest.Builder(LocalContext.current)
+                    .data(release.artwork)
+                    .crossfade(true)
+                    .build(),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (loading) {
+            Box(
+                modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(32.dp))
+            }
         }
     }
 }

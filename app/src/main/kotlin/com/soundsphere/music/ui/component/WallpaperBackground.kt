@@ -17,6 +17,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.scale
@@ -34,6 +35,7 @@ const val DEFAULT_WALLPAPER_DIM = 0.7f
 /** Below this, text on a bright or busy picture stops being readable. */
 const val MIN_WALLPAPER_DIM = 0.3f
 const val MAX_WALLPAPER_DIM = 0.9f
+private const val DARK_DIM_FACTOR = 0.75f
 
 /** Whether a wallpaper is drawn behind the app, so screens shouldn't paint over it. */
 val LocalWallpaperActive = staticCompositionLocalOf { false }
@@ -43,8 +45,8 @@ val LocalWallpaperActive = staticCompositionLocalOf { false }
 @ReadOnlyComposable
 fun screenBackgroundColor(pureBlack: Boolean = false): Color =
     when {
-        pureBlack -> Color.Black
         LocalWallpaperActive.current -> Color.Transparent
+        pureBlack -> Color.Black
         else -> MaterialTheme.colorScheme.background
     }
 
@@ -77,8 +79,10 @@ fun WallpaperBackground(
     val surface = MaterialTheme.colorScheme.surface
     val scrim =
         remember(surface, dim) {
-            val edge = surface.copy(alpha = (dim + 0.15f).coerceAtMost(0.95f))
-            val middle = surface.copy(alpha = dim)
+            // Light text on a darkened picture reads well with a thinner cover.
+            val cover = if (surface.luminance() < 0.5f) (dim * DARK_DIM_FACTOR).coerceAtLeast(MIN_WALLPAPER_DIM) else dim
+            val edge = surface.copy(alpha = (cover + 0.15f).coerceAtMost(0.95f))
+            val middle = surface.copy(alpha = cover)
             Brush.verticalGradient(0f to edge, 0.25f to middle, 0.7f to middle, 1f to edge)
         }
     Box(modifier) {

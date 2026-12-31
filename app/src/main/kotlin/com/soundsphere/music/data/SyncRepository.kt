@@ -8,6 +8,7 @@ package com.soundsphere.music.data
 import android.content.Context
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.soundsphere.music.R
 import com.soundsphere.music.api.AuthService
@@ -38,6 +39,7 @@ import com.soundsphere.music.db.entities.PlaylistEntity
 import com.soundsphere.music.db.entities.PlaylistSongMap
 import com.soundsphere.music.db.entities.RecentlyPlayedEntity
 import com.soundsphere.music.db.entities.SongEntity
+import com.soundsphere.music.utils.NetworkConnectivityObserver
 import com.soundsphere.music.utils.dataStore
 import com.soundsphere.music.utils.safeDataStoreEdit
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -46,13 +48,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -181,11 +189,14 @@ class SyncRepository @Inject constructor(
     // Playlist changes depend on each other (create before add), so they go out in order.
     private val playlistMutex = Mutex()
     private val historyMutex = Mutex()
+    private val ownerMutex = Mutex()
+    private var syncOwner: String? = null
 
     /** Ids kept in memory and mirrored to the settings store. */
     private inner class StoredIds(private val key: Preferences.Key<String>) {
         private val ids = MutableStateFlow<Set<String>>(emptySet())
         val value: Set<String> get() = ids.value
+        val size: Flow<Int> = ids.map { it.size }
 
         operator fun contains(id: String) = id in ids.value
 
@@ -220,6 +231,17 @@ class SyncRepository @Inject constructor(
             pendingTrackRemoves,
             pendingHistory,
         )
+
+    /** How many changes still have to reach the server. */
+    val pendingChanges: StateFlow<Int> =
+        combine((storedIds - deletedPlaylists).map { it.size }) { it.sum() }
+            .stateIn(scope, SharingStarted.Eagerly, 0)
+
+    /** When everything last synced without a problem, in epoch milliseconds. */
+    val lastSyncedAt: StateFlow<Long?> =
+        context.dataStore.data
+            .map { it[LAST_SYNCED_KEY] }
+            .stateIn(scope, SharingStarted.Eagerly, null)
 
     /**
      * Account-level settings that follow the user across devices. Playback and
@@ -260,22 +282,40 @@ class SyncRepository @Inject constructor(
                     pushSettings(settings)
                 }
         }
-        // Drop account-scoped sync state on logout (manual logout or a 401 that
-        // cleared the token) so a different account can never inherit the
-        // previous account's playlist mapping or pending changes.
+        // Changes made offline go out as soon as there is a connection again.
         scope.launch {
-            stateLoaded.join()
-            authRepository.isLoggedIn.collect { loggedIn ->
-                if (!loggedIn) clearAllSyncState()
-            }
+            NetworkConnectivityObserver(context).networkStatus
+                .distinctUntilChanged()
+                .drop(1) // the state at launch, when a full sync runs anyway
+                .debounce(RECONNECT_DELAY_MS)
+                .filter { connected -> connected && pendingChanges.value > 0 }
+                .collect {
+                    val token = sessionToken() ?: return@collect
+                    pullMutex.withLock { runPullStage("pending changes") { sendPendingChanges(token) } }
+                }
         }
     }
 
     /** Session token, once the saved sync state is available. */
     private suspend fun sessionToken(): String? {
         stateLoaded.join()
-        return authRepository.getToken()
+        return authRepository.getToken()?.also { claimSyncState(it) }
     }
+
+    /**
+     * The saved sync state (playlist mapping and unsent changes) belongs to one
+     * account. It survives an expired session, so nothing is lost when the same
+     * user signs in again, and is dropped when someone else does.
+     */
+    private suspend fun claimSyncState(token: String) =
+        ownerMutex.withLock {
+            val userId = tokenClaims(token)?.optString("sub").orEmpty()
+            if (userId.isEmpty() || userId == syncOwner) return@withLock
+            val previousOwner = context.dataStore.data.first()[SYNC_OWNER_KEY]
+            if (previousOwner != null && previousOwner != userId) clearAllSyncState()
+            context.safeDataStoreEdit { it[SYNC_OWNER_KEY] = userId }
+            syncOwner = userId
+        }
 
     // ===== Public API (fire-and-forget, called from UI / service) =====
 
@@ -283,6 +323,8 @@ class SyncRepository @Inject constructor(
     fun onLoggedIn() {
         scope.launch { pullAll() }
     }
+
+    fun syncNow() = onLoggedIn()
 
     /**
      * Caches the Soundsphere account profile (email + username + avatar) fetched from
@@ -379,8 +421,7 @@ class SyncRepository @Inject constructor(
 
     private fun launchPlaylistPush(block: suspend (token: String) -> Unit) {
         scope.launch {
-            stateLoaded.join()
-            playlistMutex.withLock { authRepository.getToken()?.let { block(it) } }
+            playlistMutex.withLock { sessionToken()?.let { block(it) } }
         }
     }
 
@@ -394,6 +435,7 @@ class SyncRepository @Inject constructor(
         pullMutex.withLock {
             val token = sessionToken() ?: return@withLock
             _isSyncing.value = true
+            _lastSyncError.value = null
             try {
                 // Each stage is isolated so one failed pull (e.g. a malformed
                 // remote row) can never abort the rest of the sync.
@@ -404,6 +446,9 @@ class SyncRepository @Inject constructor(
                 runPullStage("recently played") { pullRecentlyPlayed(token) }
                 runPullStage("followed artists") { pullFollowedArtists(token) }
                 runPullStage("settings") { pullSettings(token) }
+                if (_lastSyncError.value == null && authRepository.getToken() != null) {
+                    context.safeDataStoreEdit { it[LAST_SYNCED_KEY] = System.currentTimeMillis() }
+                }
             } finally {
                 _isSyncing.value = false
             }
@@ -918,6 +963,7 @@ class SyncRepository @Inject constructor(
         _serverPlaylistIds.value = emptyMap()
         context.safeDataStoreEdit { prefs ->
             prefs.remove(PLAYLIST_MAP_KEY)
+            prefs.remove(LAST_SYNCED_KEY)
             storedIds.forEach { it.clear(prefs) }
         }
     }
@@ -1252,6 +1298,9 @@ class SyncRepository @Inject constructor(
         const val MAX_PENDING_HISTORY = 200
         const val MAX_ARTIST_LENGTH = 512
         const val MAX_TRACKS_PER_REQUEST = 100
+        const val RECONNECT_DELAY_MS = 3000L
+        val SYNC_OWNER_KEY = stringPreferencesKey("soundsphereSyncOwner")
+        val LAST_SYNCED_KEY = longPreferencesKey("soundsphereLastSyncedAt")
         val PLAYLIST_MAP_KEY = stringPreferencesKey("sync_playlist_map")
         val PENDING_LIKES_KEY = stringPreferencesKey("sync_pending_like_pushes")
         val DELETED_PLAYLISTS_KEY = stringPreferencesKey("sync_deleted_playlists")
@@ -1268,16 +1317,19 @@ class SyncRepository @Inject constructor(
  * issued, or, for older tokens that don't say when that was, in their last 6 days.
  */
 internal fun shouldRefreshToken(token: String, nowSeconds: Long = Instant.now().epochSecond): Boolean {
-    val claims =
-        runCatching {
-            JSONObject(String(java.util.Base64.getUrlDecoder().decode(token.split(".")[1])))
-        }.getOrNull() ?: return false
+    val claims = tokenClaims(token) ?: return false
     val expires = claims.optLong("exp")
     if (expires <= nowSeconds) return false
     val issued = claims.optLong("iat")
     val day = 86_400L
     return if (issued > 0) nowSeconds - issued > day else expires - nowSeconds < 6 * day
 }
+
+/** What the session token says about itself; not proof of anything, the server checks that. */
+private fun tokenClaims(token: String): JSONObject? =
+    runCatching {
+        JSONObject(String(java.util.Base64.getUrlDecoder().decode(token.split(".")[1])))
+    }.getOrNull()
 
 /** Server times are UTC unless they say otherwise; the app stores local time. */
 internal fun parseServerTimestamp(value: String?, zone: ZoneId = ZoneId.systemDefault()): LocalDateTime? {

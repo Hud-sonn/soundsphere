@@ -67,6 +67,7 @@ import com.soundsphere.music.constants.SearchSourceKey
 import com.soundsphere.music.db.entities.SearchHistory
 import com.soundsphere.music.playback.queues.YouTubeQueue
 import com.soundsphere.music.ui.component.HideOnScrollFAB
+import com.soundsphere.music.ui.component.screenBackgroundColor
 import com.soundsphere.music.utils.SearchRoutes
 import com.soundsphere.music.utils.rememberEnumPreference
 import com.soundsphere.music.utils.rememberPreference
@@ -280,7 +281,7 @@ fun SearchScreen(
                     ),
             )
         },
-        containerColor = if (pureBlack) Color.Black else MaterialTheme.colorScheme.background,
+        containerColor = screenBackgroundColor(pureBlack),
     ) { paddingValues ->
         Box(
             modifier =

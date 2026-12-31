@@ -584,10 +584,7 @@ fun ThemeControls(
                 }
             }
 
-            WallpaperSection(
-                pureBlack = pureBlack,
-                onThemeColorChange = { onThemeColorChange(it, false) },
-            )
+            WallpaperSection(onThemeColorChange = { onThemeColorChange(it, false) })
         }
     }
 }

@@ -45,13 +45,6 @@ sealed class Screens(
         route = "library"
     )
 
-    object Splash : Screens(
-        titleId = R.string.app_name,
-        iconIdInactive = R.drawable.soundsphere_foreground_mark,
-        iconIdActive = R.drawable.soundsphere_foreground_mark,
-        route = "splash"
-    )
-
     /**
      * SoundSphere account gate (register/login/OTP). Kept distinct from the
      * YouTube Music WebView login route so the two account systems never collide.

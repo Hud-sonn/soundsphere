@@ -41,13 +41,6 @@ class AuthViewModel @Inject constructor(
     private val _isLoggedIn = MutableStateFlow(repository.isLoggedIn())
     val isLoggedIn: StateFlow<Boolean> = _isLoggedIn.asStateFlow()
 
-    /**
-     * Whether the initial auth check (reading the stored token) has completed.
-     * The native splash stays visible until this flips true.
-     */
-    private val _authChecked = MutableStateFlow(false)
-    val authChecked: StateFlow<Boolean> = _authChecked.asStateFlow()
-
     init {
         // Keep the login state in sync with the repository so a token cleared on
         // HTTP 401 (e.g. from SyncRepository.handleFailure) also flips the UI back
@@ -58,17 +51,14 @@ class AuthViewModel @Inject constructor(
             }
         }
         _isLoggedIn.value = repository.isLoggedIn()
-        if (_isLoggedIn.value) {
-            validateStoredSession()
-        } else {
-            _authChecked.value = true
-        }
+        if (_isLoggedIn.value) validateStoredSession()
     }
 
     /**
      * Confirms the stored token is still accepted by the backend. If it was
      * revoked or expired (401), the session is cleared and the account gate
      * reappears — the MainActivity navigation effect reacts to isLoggedIn.
+     * Runs in the background: the app opens without waiting for the server.
      */
     private fun validateStoredSession() {
         val token = repository.getToken() ?: return
@@ -81,7 +71,6 @@ class AuthViewModel @Inject constructor(
                     // that survived an app restart still syncs playlists etc.
                     // that were created on another device.
                     syncRepository.onLoggedIn()
-                    _authChecked.value = true
                 }
                 .onFailure { error ->
                     if (error is UnauthorizedException) {
@@ -89,7 +78,6 @@ class AuthViewModel @Inject constructor(
                         _isLoggedIn.value = false
                         _uiState.value = AuthUiState()
                     }
-                    _authChecked.value = true
                 }
         }
     }
@@ -206,6 +194,13 @@ class AuthViewModel @Inject constructor(
     fun clearError() {
         _uiState.value = _uiState.value.copy(error = null)
     }
+
+    val isSyncing = syncRepository.isSyncing
+    val pendingChanges = syncRepository.pendingChanges
+    val lastSyncedAt = syncRepository.lastSyncedAt
+    val lastSyncError = syncRepository.lastSyncError
+
+    fun syncNow() = syncRepository.syncNow()
 
     fun logout() {
         repository.clearToken()

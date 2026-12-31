@@ -1,3 +1,25 @@
+---v1.2.5
+# Soundsphere v1.2.5 (beta)
+
+**This is a beta version.** You may run into errors. If you find one, please report it in our WhatsApp feedback group: open Settings, then About, and tap "WhatsApp feedback group". Tell us what you were doing and your phone model.
+
+# What's new
+- New releases on Home now play inside the app
+- Search in Settings: find any setting by its name
+- See when your account last synced, and tap "Sync now", in account settings
+- Tap your profile at the top of the sidebar to open account settings
+
+# What's fixed
+- Your wallpaper now shows in Pure black mode, and behind Search, Charts, Recognize Music and the Equalizer
+- The app opens faster, especially when the internet is slow
+- Changes you make offline are kept if you have to sign in again, and are sent as soon as you are back online
+- Short messages at the bottom of the screen are visible again
+- Closing an announcement no longer brings up the next one right away
+
+## Downloads
+- FOSS: `Soundsphere.apk`
+- With Google Cast (GMS): `Soundsphere-with-Google-Cast.apk`
+
 ---v1.2.4
 # Soundsphere v1.2.4 (beta)
 

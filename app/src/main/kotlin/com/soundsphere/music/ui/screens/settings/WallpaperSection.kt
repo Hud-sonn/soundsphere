@@ -69,10 +69,7 @@ import java.io.File
 
 /** Lets the user put their own picture behind the app and adjust how it looks. */
 @Composable
-internal fun WallpaperSection(
-    pureBlack: Boolean,
-    onThemeColorChange: (Color) -> Unit,
-) {
+internal fun WallpaperSection(onThemeColorChange: (Color) -> Unit) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val (uri) = rememberPreference(WallpaperUriKey, "")
@@ -150,13 +147,6 @@ internal fun WallpaperSection(
                 modifier = Modifier.weight(1f),
             )
             Switch(checked = enabled, onCheckedChange = null)
-        }
-        if (enabled && pureBlack) {
-            Text(
-                text = stringResource(R.string.wallpaper_pure_black_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
         LabeledSlider(
             label = stringResource(R.string.wallpaper_blur),

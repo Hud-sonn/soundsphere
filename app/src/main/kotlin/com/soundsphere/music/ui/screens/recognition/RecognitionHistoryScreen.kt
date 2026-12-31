@@ -54,6 +54,7 @@ import coil3.compose.AsyncImage
 import com.soundsphere.music.LocalDatabase
 import com.soundsphere.music.LocalPlayerAwareWindowInsets
 import com.soundsphere.music.R
+import com.soundsphere.music.ui.component.screenBackgroundColor
 import com.soundsphere.music.ui.theme.thumbnailCornerRadius
 import com.soundsphere.music.db.entities.RecognitionHistory
 import com.soundsphere.music.ui.component.DefaultDialog
@@ -147,6 +148,7 @@ fun RecognitionHistoryScreen(navController: NavController) {
     }
 
     Scaffold(
+        containerColor = screenBackgroundColor(),
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.recognition_history)) },

@@ -64,6 +64,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.time.LocalDate
@@ -366,33 +367,7 @@ class HomeViewModel @Inject constructor(
                 val relatedSongs = database.quickPicks().first().filterVideoSongs(hideVideoSongs)
                 val forgotten = database.forgottenFavorites().first().filterVideoSongs(hideVideoSongs).take(8)
 
-                // Get similar songs from YouTube based on recent listening
-                val recentSong = database.events().first().firstOrNull()?.song
-                val ytSimilarSongs = mutableListOf<Song>()
-
-                if (recentSong != null) {
-                    val endpoint = YouTube.next(WatchEndpoint(videoId = recentSong.id)).getOrNull()?.relatedEndpoint
-                    if (endpoint != null) {
-                        YouTube.related(endpoint).onSuccess { page ->
-                            // Convert YouTube songs to local Song format if they exist in database
-                            page.songs.take(10).forEach { ytSong ->
-                                database.song(ytSong.id).first()?.let { localSong ->
-                                    if (!hideVideoSongs || !localSong.song.isVideo) {
-                                        ytSimilarSongs.add(localSong)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Combine all sources and remove duplicates
-                val combined = (relatedSongs + forgotten + ytSimilarSongs)
-                    .distinctBy { it.id }
-                    .shuffled()
-                    .take(20)
-
-                quickPicks.value = combined.ifEmpty { relatedSongs.shuffled().take(20) }
+                quickPicks.value = (relatedSongs + forgotten).distinctBy { it.id }.shuffled().take(QUICK_PICKS_LIMIT)
             }
             QuickPicks.LAST_LISTEN -> {
                 val song = database.events().first().firstOrNull()?.song
@@ -401,6 +376,21 @@ class HomeViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    /** Adds songs from the library that YouTube finds similar to the last played one. */
+    private suspend fun addSimilarQuickPicks() {
+        if (quickPicksEnum.first() != QuickPicks.QUICK_PICKS) return
+        val recentSong = database.events().first().firstOrNull()?.song ?: return
+        val endpoint = YouTube.next(WatchEndpoint(videoId = recentSong.id)).getOrNull()?.relatedEndpoint ?: return
+        val related = YouTube.related(endpoint).getOrNull() ?: return
+        val similarSongs =
+            related.songs
+                .take(10)
+                .mapNotNull { database.song(it.id).first() }
+                .filterVideoSongs(context.dataStore.get(HideVideoSongsKey, false))
+        // At the end, so nothing moves under the user's finger.
+        quickPicks.update { songs -> (songs.orEmpty() + similarSongs).distinctBy { it.id } }
     }
 
     private suspend fun getCommunityPlaylists() {
@@ -536,6 +526,8 @@ class HomeViewModel @Inject constructor(
                 loadAccountPlaylists()
             }
         }
+
+        viewModelScope.launch(Dispatchers.IO) { addSimilarQuickPicks() }
 
         // Phase 1c: Feed data (releases + concerts) — quick API call, load in parallel.
         viewModelScope.launch(Dispatchers.IO) { loadFeedData() }
@@ -880,5 +872,6 @@ class HomeViewModel @Inject constructor(
 
     private companion object {
         const val RECENTLY_PLAYED_LIMIT = 20
+        const val QUICK_PICKS_LIMIT = 20
     }
 }
