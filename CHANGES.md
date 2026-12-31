@@ -27,6 +27,7 @@ Newest date block goes on top.
 - `fix(logging): quieter releases` (pushed) — released apps only log warnings and errors, and leftover debug prints are gone.
 - `ci(tests): unit tests` (pushed) — GitHub now runs the unit tests on every push.
 - `chore(repo): sponsor button` (pushed) — removed `.github/FUNDING.yml`, which sent donations to a Metrolist developer.
+- `docs(readme): animated README` (pushed) — new animated banner and dividers (`assets/banner.svg`, `assets/divider.svg`) and an up-to-date feature list, at the owner's request.
 - `chore(release): v1.2.5` (pushed) — versionCode 15; bumped at the owner's request.
 
 ### 2026-12-28 — v1.2.4: audit fixes, longer sessions, wallpaper (pushed)
