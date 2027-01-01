@@ -55,6 +55,8 @@ import com.soundsphere.music.ui.utils.backToMain
 import com.soundsphere.music.utils.rememberEnumPreference
 import com.soundsphere.music.viewmodels.YouTubeBrowseViewModel
 
+const val CHARTS_BROWSE_ID = "FEmusic_charts"
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun YouTubeBrowseScreen(
@@ -207,7 +209,11 @@ fun YouTubeBrowseScreen(
     }
 
     TopAppBar(
-        title = { Text(browseResult?.title.orEmpty()) },
+        title = {
+            // YouTube sends no title for the charts.
+            val fallback = if (viewModel.browseId == CHARTS_BROWSE_ID) stringResource(R.string.charts) else ""
+            Text(browseResult?.title ?: fallback)
+        },
         navigationIcon = {
             IconButton(
                 onClick = navController::navigateUp,

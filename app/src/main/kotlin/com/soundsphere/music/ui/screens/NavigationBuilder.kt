@@ -156,10 +156,6 @@ fun NavGraphBuilder.navigationBuilder(
         PaymentWebViewScreen(navController)
     }
 
-    composable("charts_screen") {
-        ChartsScreen(navController)
-    }
-
     composable(
         route = "browse/{browseId}",
         arguments =

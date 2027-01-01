@@ -75,6 +75,8 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.async
+import androidx.annotation.StringRes
 
 /**
  * Master switch for the paywall.
@@ -283,11 +285,13 @@ class SyncRepository @Inject constructor(
             Pair<Preferences.Key<*>, String>(SelectedThemeColorKey, "theme_color"),
             Pair<Preferences.Key<*>, String>(PureBlackKey, "pure_black"),
             Pair<Preferences.Key<*>, String>(DynamicThemeKey, "dynamic_theme"),
-            Pair<Preferences.Key<*>, String>(AiPlaylistConsentKey, "ai_playlist_consent"),
+            Pair<Preferences.Key<*>, String>(AiPlaylistConsentKey, AI_CONSENT_SETTING),
             Pair<Preferences.Key<*>, String>(HideExplicitKey, "hide_explicit"),
             Pair<Preferences.Key<*>, String>(PauseListenHistoryKey, "pause_listen_history"),
             Pair<Preferences.Key<*>, String>(PauseSearchHistoryKey, "pause_search_history"),
         )
+
+    private fun syncedSettings(prefs: Preferences): Map<String, Any?> = syncedSettingsKeys.associate { (key, name) -> name to prefs[key] }
 
     private val stateLoaded: Job =
         scope.launch {
@@ -303,7 +307,7 @@ class SyncRepository @Inject constructor(
         scope.launch {
             var lastPushed: Map<String, Any?>? = null
             context.dataStore.data
-                .map { prefs -> syncedSettingsKeys.associate { (key, name) -> name to prefs[key] } }
+                .map(::syncedSettings)
                 .distinctUntilChanged()
                 .debounce(1500)
                 .collect { settings ->
@@ -1249,10 +1253,6 @@ class SyncRepository @Inject constructor(
 
     // ===== Settings =====
 
-    fun settingsChanged(settings: Map<String, Any?>) {
-        scope.launch { pushSettings(settings) }
-    }
-
     private suspend fun pullSettings(token: String) {
         val result = retryNetwork { SyncService.getSettings(token) }
         if (result.isFailure) {
@@ -1280,7 +1280,7 @@ class SyncRepository @Inject constructor(
                     "dynamic_theme" ->
                         (value as? Boolean)?.takeIf { it != prefs[DynamicThemeKey] }?.let { prefs[DynamicThemeKey] = it }
 
-                    "ai_playlist_consent" ->
+                    AI_CONSENT_SETTING ->
                         (value as? Boolean)?.takeIf { it != prefs[AiPlaylistConsentKey] }
                             ?.let { prefs[AiPlaylistConsentKey] = it }
 
@@ -1310,24 +1310,71 @@ class SyncRepository @Inject constructor(
 
     // ===== AI playlist =====
 
-    /**
-     * Server-side AI playlist generation (Groq key is configured on the
-     * server; consent is enforced there too). Returns the resolved tracks
-     * so the caller can create the playlist locally.
-     */
-    suspend fun generateAiPlaylist(
-        prompt: String,
-        count: Int = 30,
-        artist: String? = null,
-        mixSimilar: Boolean = false,
-    ): Result<List<SyncTrack>> {
+    /** Records that the user agreed. Returns once the server knows, because it refuses to make a playlist before that. */
+    suspend fun agreeToAiPlaylists(): Result<Unit> {
         val token = authRepository.getToken() ?: return Result.failure(Exception("Not signed in"))
-        // Not retried: every attempt counts towards the daily limit.
-        val result = SyncService.generateAiPlaylist(token, prompt, count, artist, mixSimilar)
-        if (result.isFailure) {
+        // The server replaces all settings at once, so the others go along.
+        val settings = syncedSettings(context.dataStore.data.first()) + (AI_CONSENT_SETTING to true)
+        val result = retryNetwork { SyncService.updateSettings(token, settings) }
+        if (result.isSuccess) {
+            context.safeDataStoreEdit { it[AiPlaylistConsentKey] = true }
+        } else {
             handleFailure(result.exceptionOrNull())
         }
         return result
+    }
+
+    /**
+     * Lets the server make a playlist from [prompt] and saves it. Returns null when no songs fit.
+     * Runs to the end even if the screen that asked is closed, because every attempt counts
+     * towards the daily limit.
+     */
+    suspend fun createAiPlaylist(
+        prompt: String,
+        artist: String? = null,
+        mixSimilar: Boolean = false,
+        name: String = aiPlaylistName(prompt),
+    ): Result<PlaylistEntity?> =
+        scope
+            .async {
+                val token = authRepository.getToken() ?: return@async Result.failure(Exception("Not signed in"))
+                SyncService
+                    .generateAiPlaylist(token, prompt.trim(), artist = artist, mixSimilar = mixSimilar)
+                    .onFailure { error ->
+                        if (isAiConsentMissing(error)) {
+                            context.safeDataStoreEdit { it[AiPlaylistConsentKey] = false }
+                        } else {
+                            handleFailure(error)
+                        }
+                    }.mapCatching { tracks -> tracks.takeIf { it.isNotEmpty() }?.let { saveAiPlaylist(name, it) } }
+            }.await()
+
+    private suspend fun saveAiPlaylist(
+        name: String,
+        tracks: List<SyncTrack>,
+    ): PlaylistEntity {
+        val now = LocalDateTime.now()
+        val playlist = PlaylistEntity(name = name, bookmarkedAt = now, isLocal = true)
+        database.withTransaction {
+            insert(playlist)
+            tracks.forEachIndexed { index, track ->
+                insertSongWithArtists(
+                    SongEntity(
+                        id = track.id,
+                        title = track.title,
+                        duration = track.duration,
+                        thumbnailUrl = track.artworkUrl,
+                        albumName = track.album,
+                        year = track.year,
+                        inLibrary = now,
+                    ),
+                    listOf(track.artist),
+                )
+                insert(PlaylistSongMap(playlistId = playlist.id, songId = track.id, position = index))
+            }
+        }
+        playlistCreated(playlist)
+        return playlist
     }
 
     /** Best-effort artist detection for the AI playlist flow. */
@@ -1416,4 +1463,26 @@ internal fun parseServerTimestamp(value: String?, zone: ZoneId = ZoneId.systemDe
             .recoverCatching { LocalDateTime.parse(value).atOffset(ZoneOffset.UTC) }
             .getOrNull()
     return time?.atZoneSameInstant(zone)?.toLocalDateTime()
+}
+
+private const val AI_CONSENT_SETTING = "ai_playlist_consent"
+private const val MAX_AI_PLAYLIST_NAME = 60
+
+internal fun aiPlaylistName(prompt: String): String {
+    val name = prompt.trim()
+    return if (name.length > MAX_AI_PLAYLIST_NAME) name.take(MAX_AI_PLAYLIST_NAME - 1).trimEnd() + "…" else name
+}
+
+/** Whether the server refused because the user hasn't agreed to AI playlists on this account. */
+fun isAiConsentMissing(error: Throwable): Boolean = error.message?.contains("consent", ignoreCase = true) == true
+
+@StringRes
+fun aiPlaylistErrorMessage(error: Throwable): Int {
+    val message = error.message.orEmpty()
+    return when {
+        message.contains("not signed in", ignoreCase = true) -> R.string.ai_playlist_sign_in
+        message.contains("not enabled", ignoreCase = true) -> R.string.ai_playlist_not_enabled
+        message.contains("limit", ignoreCase = true) -> R.string.ai_playlist_limit_reached
+        else -> R.string.ai_playlist_failed
+    }
 }

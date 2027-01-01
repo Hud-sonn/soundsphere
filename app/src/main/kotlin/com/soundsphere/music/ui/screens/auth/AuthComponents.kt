@@ -46,7 +46,7 @@ import com.soundsphere.music.ui.theme.hankenGrotesk
 /** Shared Material color scheme for auth text fields. */
 @Composable
 private fun authFieldColors() = run {
-    val c = rememberEarthyAuthColors()
+    val c = OceanAuthColors
     OutlinedTextFieldDefaults.colors(
         focusedBorderColor = c.primaryText,
         unfocusedBorderColor = c.secondaryText,
@@ -73,7 +73,7 @@ fun AuthLabeledField(
     isPassword: Boolean = false,
 ) {
     var visible by remember { mutableStateOf(false) }
-    val c = rememberEarthyAuthColors()
+    val c = OceanAuthColors
 
     Column(Modifier.fillMaxWidth()) {
         Text(
@@ -133,7 +133,7 @@ fun AuthFooter(
     actionLabel: String,
     onAction: () -> Unit,
 ) {
-    val c = rememberEarthyAuthColors()
+    val c = OceanAuthColors
     Row(
         modifier = Modifier.padding(top = 24.dp),
         horizontalArrangement = Arrangement.Center,
@@ -159,7 +159,7 @@ fun AuthPillButton(
     onTap: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val c = rememberEarthyAuthColors()
+    val c = OceanAuthColors
     androidx.compose.material3.Button(
         onClick = onTap,
         enabled = !isLoading,

@@ -5,7 +5,6 @@
 
 package com.soundsphere.music.ui.screens.auth
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,7 +32,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.soundsphere.music.R
-import com.soundsphere.music.utils.dimenResource
 import com.soundsphere.music.ui.theme.hankenGrotesk
 
 @Composable
@@ -46,21 +44,17 @@ fun AuthRegisterScreen(
     var username by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    val c = rememberEarthyAuthColors()
+    val c = OceanAuthColors
 
     Box(
-        modifier = Modifier.fillMaxSize().background(c.background),
+        modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            SplashLogoMark(
-                boxSize = dimenResource(R.dimen.logo_size_auth),
-                markSize = dimenResource(R.dimen.logo_size_auth_mark),
-                containerColor = c.surface,
-            )
+            FloatingLogo(size = 120.dp)
 
             Spacer(Modifier.height(32.dp))
 

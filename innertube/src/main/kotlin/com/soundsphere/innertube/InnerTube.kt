@@ -66,6 +66,10 @@ class InnerTube {
 
     var useLoginForBrowse: Boolean = false
 
+    /** When true, every request fails at once as if there were no connection. */
+    @Volatile
+    var isOffline: Boolean = false
+
     @OptIn(ExperimentalSerializationApi::class)
     private fun createClient() = HttpClient(OkHttp) {
         expectSuccess = true
@@ -95,6 +99,11 @@ class InnerTube {
                     )
                 )
                 
+                addInterceptor { chain ->
+                    if (isOffline) throw java.net.UnknownHostException("Offline mode is on")
+                    chain.proceed(chain.request())
+                }
+
                 // Timeout configurations
                 connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
                 readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)

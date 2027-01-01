@@ -88,6 +88,8 @@
     <string name="ai_playlist_failed">AI playlist generation failed</string>
     <string name="ai_playlist_not_enabled">AI playlist generation is not enabled yet</string>
     <string name="ai_playlist_limit_reached">Daily AI playlist limit reached. You can create up to 2 AI playlists per day.</string>
+    <string name="ai_playlist_sign_in">Sign in to your Soundsphere account to create AI playlists</string>
+    <string name="ai_playlist_artist_name">%1$s AI Mix</string>
     <string name="ai_playlist_no_tracks">No tracks could be generated, please try a different request</string>
     <string name="max_selection_limit">Maximum selection limit reached</string>
     <string name="share_selected">Share selected</string>
@@ -1361,4 +1363,15 @@
     <string name="home_sections_desc">Choose what shows on Home</string>
     <string name="home_section_suggestions">Because you listened</string>
     <string name="home_section_youtube">More from YouTube Music</string>
+    <string name="show_mascot">Mascot</string>
+    <string name="show_mascot_desc">A little listener on the mini-player that dances to the beat</string>
+    <string name="splash_tagline">Your music, in sync everywhere.</string>
+    <string name="app_name_short" translatable="false">Soundsphere</string>
+    <string name="resume_on_open">Keep playing when I open the app</string>
+    <string name="resume_on_open_desc">If music was playing when the app closed, it starts again. Needs Persistent queue</string>
+    <string name="offline_mode">Offline mode</string>
+    <string name="offline_mode_desc">Play only downloaded and saved songs, and don\'t load music, pages or pictures from the internet. Your account still syncs</string>
+    <string name="offline_mode_is_on">Offline mode is on</string>
+    <string name="error_offline_mode">Offline mode is on and this song isn\'t downloaded</string>
+    <string name="turn_off">Turn off</string>
 </resources>

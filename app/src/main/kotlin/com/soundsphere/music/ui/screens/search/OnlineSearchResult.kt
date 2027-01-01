@@ -99,7 +99,6 @@ import com.soundsphere.music.LocalDatabase
 import com.soundsphere.music.LocalPlayerConnection
 import com.soundsphere.music.R
 import com.soundsphere.music.api.SyncArtist
-import com.soundsphere.music.api.SyncTrack
 import com.soundsphere.music.constants.AiPlaylistConsentKey
 import com.soundsphere.music.constants.AiPlaylistEnabledKey
 import com.soundsphere.music.constants.AutoRadioQueueKey
@@ -108,10 +107,7 @@ import com.soundsphere.music.constants.MiniPlayerBottomSpacing
 import com.soundsphere.music.constants.MiniPlayerHeight
 import com.soundsphere.music.constants.NavigationBarHeight
 import com.soundsphere.music.constants.PauseSearchHistoryKey
-import com.soundsphere.music.db.entities.PlaylistEntity
-import com.soundsphere.music.db.entities.PlaylistSongMap
 import com.soundsphere.music.db.entities.SearchHistory
-import com.soundsphere.music.db.entities.SongEntity
 import com.soundsphere.music.extensions.toMediaItem
 import com.soundsphere.music.models.toMediaMetadata
 import com.soundsphere.music.playback.queues.ListQueue
@@ -135,12 +131,12 @@ import com.soundsphere.music.utils.SearchRoutes
 import com.soundsphere.music.utils.rememberPreference
 import com.soundsphere.music.viewmodels.OnlineSearchViewModel
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.coroutineContext
-import java.time.LocalDateTime
+import com.soundsphere.music.data.aiPlaylistErrorMessage
+import com.soundsphere.music.data.aiPlaylistName
+import com.soundsphere.music.data.isAiConsentMissing
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -234,103 +230,52 @@ fun OnlineSearchResult(
 
     // ===== AI playlist from search results =====
 
-    var aiConsent by rememberPreference(AiPlaylistConsentKey, false)
+    val aiConsent by rememberPreference(AiPlaylistConsentKey, false)
     var aiPlaylistsEnabled by rememberPreference(AiPlaylistEnabledKey, true)
     var detectedArtist by remember { mutableStateOf<SyncArtist?>(null) }
+    // Agreed just now; sent to the server together with the first playlist.
+    var aiAgreed by rememberSaveable { mutableStateOf(false) }
     var showAiConsentDialog by rememberSaveable { mutableStateOf(false) }
     var showArtistChoiceDialog by rememberSaveable { mutableStateOf(false) }
-    var aiGenerating by rememberSaveable { mutableStateOf(false) }
-    var aiDetecting by rememberSaveable { mutableStateOf(false) }
+    var aiGenerating by remember { mutableStateOf(false) }
+    var aiDetecting by remember { mutableStateOf(false) }
 
-    val aiNotEnabledStr = stringResource(R.string.ai_playlist_not_enabled)
-    val aiFailedStr = stringResource(R.string.ai_playlist_failed)
-    val aiLimitReachedStr = stringResource(R.string.ai_playlist_limit_reached)
-    val aiNoTracksStr = stringResource(R.string.ai_playlist_no_tracks)
-
-    suspend fun saveAiPlaylist(prompt: String, tracks: List<SyncTrack>, artist: SyncArtist? = null) {
-        if (tracks.isEmpty()) {
-            withContext(Dispatchers.Main) {
-                Toast.makeText(context, aiNoTracksStr, Toast.LENGTH_SHORT).show()
-            }
-            return
-        }
-        val playlistName =
-            if (artist != null && artist.name.isNotBlank()) {
-                "${artist.name.take(50).trimEnd()} AI Mix"
-            } else {
-                if (prompt.length > 60) prompt.take(57).trimEnd() + "…" else prompt
-            }
-        val playlistEntity =
-            PlaylistEntity(
-                name = playlistName,
-                bookmarkedAt = LocalDateTime.now(),
-                isLocal = true,
-            )
-        val existingSongIds = tracks.mapNotNull { database.songEntity(it.id)?.id }.toHashSet()
-        // Leaving the screen must not cancel the local save.
-        withContext(NonCancellable) {
-            database.query {
-                insert(playlistEntity)
-                tracks.forEachIndexed { index, track ->
-                    if (track.id !in existingSongIds) {
-                        insertSongWithArtists(
-                            SongEntity(
-                                id = track.id,
-                                title = track.title,
-                                duration = track.duration,
-                                thumbnailUrl = track.artworkUrl,
-                                albumName = track.album,
-                                year = track.year,
-                                inLibrary = LocalDateTime.now(),
-                            ),
-                            listOfNotNull(track.artist.takeIf { it.isNotBlank() }),
-                        )
-                    }
-                    insert(
-                        PlaylistSongMap(
-                            playlistId = playlistEntity.id,
-                            songId = track.id,
-                            position = index,
-                        ),
-                    )
-                }
-            }
-        }
-        syncRepository.playlistCreated(playlistEntity)
-        if (coroutineContext.isActive) {
-            withContext(Dispatchers.Main) {
-                navController.navigate("local_playlist/${playlistEntity.id}")
-            }
-        }
-    }
+    val artistPlaylistName = detectedArtist?.let { stringResource(R.string.ai_playlist_artist_name, it.name.take(50).trimEnd()) }
 
     fun generateAiPlaylistFromSearch(artist: SyncArtist?, mixSimilar: Boolean) {
         val prompt = decodedQuery.trim()
         if (prompt.isBlank()) return
         aiGenerating = true
-        coroutineScope.launch(Dispatchers.IO) {
+        coroutineScope.launch {
+            val consent = if (aiAgreed) syncRepository.agreeToAiPlaylists() else Result.success(Unit)
             val result =
-                syncRepository.generateAiPlaylist(
-                    prompt,
-                    count = 30,
-                    artist = artist?.name,
-                    mixSimilar = mixSimilar,
+                consent.fold(
+                    onSuccess = {
+                        syncRepository.createAiPlaylist(
+                            prompt = prompt,
+                            artist = artist?.name,
+                            mixSimilar = mixSimilar,
+                            name = artistPlaylistName?.takeIf { artist != null } ?: aiPlaylistName(prompt),
+                        )
+                    },
+                    onFailure = { Result.failure(it) },
                 )
-            result.onSuccess { tracks -> saveAiPlaylist(prompt, tracks, artist) }
-                .onFailure { error ->
-                    val message =
-                        when {
-                            error.message?.contains("not enabled", ignoreCase = true) == true -> aiNotEnabledStr
-                            error.message?.contains("limit", ignoreCase = true) == true -> aiLimitReachedStr
-                            else -> aiFailedStr
-                        }
-                    withContext(Dispatchers.Main) {
-                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            if (consent.isSuccess) aiAgreed = false
+            aiGenerating = false
+            result
+                .onSuccess { playlist ->
+                    if (playlist == null) {
+                        Toast.makeText(context, R.string.ai_playlist_no_tracks, Toast.LENGTH_SHORT).show()
+                    } else {
+                        navController.navigate("local_playlist/${playlist.id}")
+                    }
+                }.onFailure { error ->
+                    if (isAiConsentMissing(error)) {
+                        showAiConsentDialog = true
+                    } else {
+                        Toast.makeText(context, aiPlaylistErrorMessage(error), Toast.LENGTH_LONG).show()
                     }
                 }
-            withContext(Dispatchers.Main) {
-                aiGenerating = false
-            }
         }
     }
 
@@ -357,7 +302,7 @@ fun OnlineSearchResult(
                 aiDetecting = false
                 result.onSuccess { artist -> startAiPlaylist(artist) }
                     .onFailure {
-                        Toast.makeText(context, aiFailedStr, Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, aiPlaylistErrorMessage(it), Toast.LENGTH_SHORT).show()
                     }
             }
         }
@@ -814,9 +759,8 @@ fun OnlineSearchResult(
                 }
                 TextButton(
                     onClick = {
-                        aiConsent = true
-                        syncRepository.settingsChanged(mapOf("ai_playlist_consent" to true))
                         showAiConsentDialog = false
+                        aiAgreed = true
                         if (detectedArtist != null) {
                             showArtistChoiceDialog = true
                         } else {

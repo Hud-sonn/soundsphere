@@ -5,8 +5,6 @@
 
 package com.soundsphere.music.ui.screens.auth
 
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
@@ -21,13 +19,14 @@ data class AuthColors(
     val outline: Color,
 )
 
-@Composable
-fun rememberEarthyAuthColors() = AuthColors(
-    background = MaterialTheme.colorScheme.background,
-    surface = MaterialTheme.colorScheme.surfaceContainer,
-    primaryText = MaterialTheme.colorScheme.onBackground,
-    secondaryText = MaterialTheme.colorScheme.onSurfaceVariant,
-    accent = MaterialTheme.colorScheme.primary,
-    onAccent = MaterialTheme.colorScheme.onPrimary,
-    outline = MaterialTheme.colorScheme.outline,
-)
+/** Colors of the logo. The sign-in screens use them in every theme, because nobody has picked a theme yet. */
+val OceanAuthColors =
+    AuthColors(
+        background = Color(0xFF04101F),
+        surface = Color(0xCC0B2740),
+        primaryText = Color.White,
+        secondaryText = Color(0xFFB9D6E6),
+        accent = Color(0xFF45E6D0),
+        onAccent = Color(0xFF04202A),
+        outline = Color(0xFF8FB4C8),
+    )

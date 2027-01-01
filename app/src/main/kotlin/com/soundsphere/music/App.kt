@@ -18,6 +18,7 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
 import coil3.disk.directory
+import coil3.intercept.Interceptor
 import coil3.memory.MemoryCache
 import coil3.request.CachePolicy
 import coil3.request.allowHardware
@@ -29,11 +30,13 @@ import com.soundsphere.kugou.KuGou
 import com.soundsphere.lastfm.LastFM
 import com.soundsphere.music.BuildConfig
 import com.soundsphere.music.constants.*
+import com.soundsphere.music.constants.OfflineModeKey
 import com.soundsphere.music.di.ApplicationScope
 import com.soundsphere.music.extensions.toEnum
 import com.soundsphere.music.extensions.toInetSocketAddress
 import com.soundsphere.music.utils.CrashHandler
 import com.soundsphere.music.utils.MessageService
+import com.soundsphere.music.utils.OfflineMode
 import com.soundsphere.music.utils.YTPlayerUtils
 import com.soundsphere.music.utils.cipher.CipherDeobfuscator
 import com.soundsphere.music.utils.dataStore
@@ -139,6 +142,7 @@ class App :
 
     private suspend fun initializeSettings() {
         val settings = dataStore.data.first()
+        OfflineMode.set(settings[OfflineModeKey] ?: false)
         val locale = Locale.getDefault()
         val languageTag = locale.language
 
@@ -225,6 +229,13 @@ class App :
     }
 
     private fun observeSettingsChanges() {
+        applicationScope.launch(Dispatchers.IO) {
+            dataStore.data
+                .map { it[OfflineModeKey] ?: false }
+                .distinctUntilChanged()
+                .collect(OfflineMode::set)
+        }
+
         applicationScope.launch(Dispatchers.IO) {
             dataStore.data
                 .map { it[VisitorDataKey] }
@@ -325,6 +336,20 @@ class App :
             .Builder(this)
             .apply {
                 crossfade(true)
+                components {
+                    add(
+                        Interceptor { chain ->
+                            if (!OfflineMode.isOn.value) return@Interceptor chain.proceed()
+                            chain
+                                .withRequest(
+                                    chain.request
+                                        .newBuilder()
+                                        .networkCachePolicy(CachePolicy.DISABLED)
+                                        .build(),
+                                ).proceed()
+                        },
+                    )
+                }
                 allowHardware(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
                 // Memory cache for fast image loading (prevents network requests on recomposition)
                 memoryCache {

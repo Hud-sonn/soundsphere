@@ -131,6 +131,13 @@ object YouTube {
             innerTube.useLoginForBrowse = value
         }
 
+    /** When true, every request fails at once as if there were no connection. */
+    var isOffline: Boolean
+        get() = innerTube.isOffline
+        set(value) {
+            innerTube.isOffline = value
+        }
+
     suspend fun searchSuggestions(query: String): Result<SearchSuggestions> =
         runCatching {
             val response = innerTube.getSearchSuggestions(WEB_REMIX, query).body<GetSearchSuggestionsResponse>()

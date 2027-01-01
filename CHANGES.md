@@ -9,6 +9,20 @@ recorded here before the task is marked done — a short, concrete bullet
 with the area, what changed, and push status (`pushed` / `local`).
 Newest date block goes on top.
 
+### 2027-01-01 — v1.2.6: mascot, animated welcome and AI playlist fixes (pushed)
+- `feat(player): mascot` (pushed) — a small listener with headphones stands on the mini-player. It dances to the real beat of the song with eight moves that change every eight beats, holds a spinning record while a song loads, and sleeps when music is paused. New switch in Settings > Appearance > Mini-player, on by default (`Mascot`, `BeatTracker`, `BeatTrackingAudioSink`). It never takes touches, and the beat is only worked out while it is on screen.
+- `feat(auth): animated welcome` (pushed) — the splash and all sign-in screens now look like the README banner: deep blue with rolling waves, music bars, rings around the floating logo and a shimmering name. The mascot dances on the splash and while Home loads after signing in. They use the real logo instead of an old drawing, screens glide from one to the next, and the system splash has the same blue. Everything stands still when animations are off on the phone (`BrandBackdrop`, `SoundsphereSplash`).
+- `feat(search): Charts and moods` (pushed) — Search has buttons for Charts and Mood and Genres. The old Charts page understood only songs and came up empty since YouTube switched to chart playlists and top artists, so Charts opens in the normal browse page. Removed the unused Charts and Explore pages.
+- `feat(content): offline mode` (pushed) — Settings, Content, Offline mode: only downloaded and saved songs play, and no music, pages or pictures load from YouTube. Home shows a notice with "Turn off". Account sync goes on.
+- `feat(player): keep playing` (pushed) — Settings, Player and audio: music that was playing when the app closed starts again when it opens. Off by default. A pause is now saved at once, not up to 15 seconds later.
+- `perf(app): startup profile` (pushed) — `app/src/main/baseline-prof.txt` lists the code that runs at launch, so Android prepares it in advance. Measured on the emulator: about 15% faster starts once Android has optimised the app, about 5% on the very first one. Record it again after large changes to startup or Home.
+- `fix(ai): ask before making AI playlists` (pushed) — the AI Curator page never asked for the consent the server requires, so making a playlist there failed. It now asks first, like Search does, and waits until the server has saved the answer.
+- `fix(ai): artists and lost playlists` (pushed) — songs in AI playlists now keep their artist, and a playlist is still saved when you leave the page while it is being made.
+- `refactor(library): old AI dialogs` (pushed) — removed unused AI dialogs from the playlists page; Search and the AI Curator page now share one way of making playlists.
+- `fix(home): new releases` (pushed) — a release with one song no longer says "1 tracks", and the smaller cards line up with the rest of Home.
+- `fix(theme): Equalizer with a wallpaper` (pushed) — rows no longer sit in hard white boxes on top of the picture.
+- `docs(changes): admin address` (pushed) — removed the admin email address from this file.
+
 ### 2026-12-31 — v1.2.5: wallpaper, faster opening, sync and in-app releases (pushed)
 - `fix(sync): removals reach other devices` (pushed) — likes, followed artists, playlists and playlist songs removed on one device now disappear on the others. Each phone compares the server with what it held after the last sync (`SyncSnapshot`), so changes that were not sent yet are kept, and a sudden empty answer is ignored. No database change.
 - `feat(blend): notifications page` (pushed) — the sidebar has a Notifications page that shows when someone joins or changes your Blend, with a dot for unread ones. The server already saved these; the app never showed them.
@@ -805,7 +819,7 @@ team at release time) — this file is the source they fold from.
   colored event badges, relative times and a pulsing LIVE indicator.
   Verified on prod with a real user (`[test user]` — `last_active`
   jumped from Aug 13 to the moment she used the app).
-- **Admin account**: `hirohudson107@gmail.com` is verified + `admin` role,
+- **Admin account** is verified + `admin` role,
   password set; login returns admin JWT. Dashboard: https://api.soundsphere.name.ng/admin
 
 ### Docs (local)

@@ -169,6 +169,7 @@ import com.soundsphere.music.constants.StopMusicOnTaskClearKey
 import com.soundsphere.music.constants.UpdateNotificationsEnabledKey
 import com.soundsphere.music.constants.LastNotifiedUpdateVersionKey
 import com.soundsphere.music.constants.SoundsphereAvatarUrlKey
+import com.soundsphere.music.constants.ShowMascotKey
 import com.soundsphere.music.constants.UseNewMiniPlayerDesignKey
 import com.soundsphere.music.constants.WallpaperBackgroundKey
 import com.soundsphere.music.constants.WallpaperBlurKey
@@ -186,6 +187,7 @@ import com.soundsphere.music.playback.MusicService.MusicBinder
 import com.soundsphere.music.playback.PlayerConnection
 import com.soundsphere.music.playback.queues.YouTubeQueue
 import com.soundsphere.music.ui.component.AppNavigationBar
+import com.soundsphere.music.ui.component.MascotOnMiniPlayer
 import com.soundsphere.music.ui.component.AppNavigationRail
 import com.soundsphere.music.ui.component.BottomSheetMenu
 import com.soundsphere.music.ui.component.BottomSheetPage
@@ -209,8 +211,9 @@ import com.soundsphere.music.ui.screens.settings.AnnouncementsScreen
 import com.soundsphere.music.ui.screens.settings.ChangelogScreen
 import com.soundsphere.music.ui.screens.settings.DarkMode
 import com.soundsphere.music.ui.screens.settings.NavigationTab
+import com.soundsphere.music.ui.screens.auth.BrandBackdrop
+import com.soundsphere.music.ui.screens.auth.SoundsphereSplash
 import com.soundsphere.music.ui.screens.auth.SplashExitAnimationMillis
-import com.soundsphere.music.ui.screens.auth.SoundsphereSplashLogo
 import com.soundsphere.music.ui.theme.ColorSaver
 import com.soundsphere.music.ui.theme.DefaultThemeColor
 import com.soundsphere.music.ui.theme.SoundsphereTheme
@@ -766,10 +769,6 @@ class MainActivity : ComponentActivity() {
                 if (darkTheme == DarkMode.AUTO) isSystemInDarkTheme else darkTheme == DarkMode.ON
             }
 
-        LaunchedEffect(useDarkTheme) {
-            setSystemBarAppearance(useDarkTheme)
-        }
-
         val enableLandscapeScaling by rememberPreference(EnableLandscapeScalingKey, defaultValue = false)
         val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
         val pureBlack =
@@ -953,6 +952,12 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                // The sign-in and splash screens are dark blue in every theme.
+                val showsBrandBackdrop = !isLoggedIn || showPostLoginSplash
+                LaunchedEffect(useDarkTheme, showsBrandBackdrop) {
+                    setSystemBarAppearance(useDarkTheme || showsBrandBackdrop)
+                }
+
                 LaunchedEffect(showPostLoginSplash) {
                     if (showPostLoginSplash) {
                         delay(8000)
@@ -977,6 +982,7 @@ class MainActivity : ComponentActivity() {
                 }
                 val (slimNav) = rememberPreference(SlimNavBarKey, defaultValue = false)
                 val (useNewMiniPlayerDesign) = rememberPreference(UseNewMiniPlayerDesignKey, defaultValue = true)
+                val (showMascot) = rememberPreference(ShowMascotKey, defaultValue = true)
                 val (defaultOpenTabInt) = rememberPreference(DefaultOpenTabKey, defaultValue = NavigationTab.HOME.name)
                 val defaultOpenTab = remember(defaultOpenTabInt) {
                     try {
@@ -1609,9 +1615,10 @@ class MainActivity : ComponentActivity() {
                             // Pre-calculate values for graphicsLayer to avoid reading state during composition
                             val navBarTotalHeight = bottomInset + NavigationBarHeight
 
-                            if (!showRail && currentRoute != "wrapped" && currentRoute !in authGateRoutes) {
+                            if (isLoggedIn && !showRail && currentRoute != "wrapped" && currentRoute !in authGateRoutes) {
                                 Box {
                                     if (activePlayerConnection != null) {
+                                        if (showMascot) MascotOnMiniPlayer(playerBottomSheetState)
                                         BottomSheetPlayer(
                                             state = playerBottomSheetState,
                                             navController = navController,
@@ -1671,8 +1678,9 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                             } else {
-                                if (currentRoute != "wrapped" && currentRoute !in authGateRoutes) {
+                                if (isLoggedIn && currentRoute != "wrapped" && currentRoute !in authGateRoutes) {
                                     if (activePlayerConnection != null) {
+                                        if (showMascot) MascotOnMiniPlayer(playerBottomSheetState)
                                         BottomSheetPlayer(
                                             state = playerBottomSheetState,
                                             navController = navController,
@@ -1735,7 +1743,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
 
-                            if (showRail && currentRoute != "wrapped" && currentRoute !in authGateRoutes) {
+                            if (isLoggedIn && showRail && currentRoute != "wrapped" && currentRoute !in authGateRoutes) {
                                 AppNavigationRail(
                                     navigationItems = navigationItems,
                                     currentRoute = currentRoute,
@@ -1866,7 +1874,7 @@ class MainActivity : ComponentActivity() {
                                     animationSpec = tween(SplashExitAnimationMillis, easing = FastOutSlowInEasing),
                                 ),
                     ) {
-                        SoundsphereSplashLogo()
+                        BrandBackdrop { SoundsphereSplash() }
                     }
                 }
             }

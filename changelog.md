@@ -1,3 +1,26 @@
+---v1.2.6
+# Soundsphere v1.2.6 (beta)
+
+**This is a beta version.** You may run into errors. If you find one, please report it in our WhatsApp feedback group: open Settings, then About, and tap "WhatsApp feedback group". Tell us what you were doing and your phone model.
+
+# What's new
+- Meet our mascot: a little listener on the mini player that dances to the beat of your song and sleeps when you pause. You can turn it off in Settings, Appearance, Mini-player
+- The welcome and sign-in screens are now animated and use our new logo
+- Charts and Mood and Genres are one tap away on the Search page
+- Offline mode: play only the songs saved on your phone and use no data for music. Turn it on in Settings, Content
+- Keep playing when I open the app: your music goes on where it stopped. Turn it on in Settings, Player and audio
+
+# What's fixed
+- Making a playlist on the AI page works again. It now asks for your permission first
+- Songs in AI playlists now show the right artist, and a playlist is still saved if you leave the page while it is being made
+- The Equalizer looks right with a wallpaper
+- New releases on Home line up with the rest of the page
+- The app opens a little faster
+
+## Downloads
+- FOSS: `Soundsphere.apk`
+- With Google Cast (GMS): `Soundsphere-with-Google-Cast.apk`
+
 ---v1.2.5
 # Soundsphere v1.2.5 (beta)
 

@@ -7,6 +7,7 @@
 
 package com.soundsphere.music.playback
 
+import android.app.ActivityManager
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.NotificationChannel
@@ -22,7 +23,9 @@ import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.audiofx.AudioEffect
+import com.soundsphere.music.constants.ResumeOnOpenKey
 import com.soundsphere.music.playback.audio.VolumeNormalizationAudioProcessor
+import com.soundsphere.music.utils.OfflineMode
 import com.soundsphere.music.utils.safeDataStoreEdit
 import android.net.ConnectivityManager
 import android.os.Binder
@@ -182,6 +185,8 @@ import com.soundsphere.music.models.PersistQueue
 import com.soundsphere.music.models.toMediaMetadata
 import com.soundsphere.music.playback.alarm.MusicAlarmScheduler
 import com.soundsphere.music.playback.alarm.MusicAlarmStore
+import com.soundsphere.music.playback.audio.Beat
+import com.soundsphere.music.playback.audio.BeatTrackingAudioSink
 import com.soundsphere.music.playback.audio.SilenceDetectorAudioProcessor
 import com.soundsphere.music.playback.queues.EmptyQueue
 import com.soundsphere.music.playback.queues.ListQueue
@@ -248,6 +253,8 @@ import java.time.LocalDateTime
 import javax.inject.Inject
 import kotlin.random.Random
 import java.util.Collections
+import java.lang.ref.WeakReference
+import java.util.WeakHashMap
 
 private const val INSTANT_SILENCE_SKIP_STEP_MS = 15_000L
 private const val INSTANT_SILENCE_SKIP_SETTLE_MS = 350L
@@ -413,6 +420,16 @@ class MusicService :
 
     private val playerSilenceProcessors = HashMap<Player, SilenceDetectorAudioProcessor>()
 
+    // A sink refers back to its player, so holding it here directly would keep released players in memory.
+    private val playerBeatSinks = WeakHashMap<Player, WeakReference<BeatTrackingAudioSink>>()
+
+    /** Turned on only while something on screen moves to the music. */
+    @Volatile
+    var isBeatTracked = false
+
+    /** The beat heard now, or null when it is not known. Main thread only. */
+    fun currentBeat(): Beat? = if (::player.isInitialized) playerBeatSinks[player]?.get()?.currentBeat() else null
+
     private val instantSilenceSkipEnabled = MutableStateFlow(false)
 
     private var isAudioEffectSessionOpened = false
@@ -468,6 +485,9 @@ class MusicService :
     // Cached preferences to avoid runBlocking DataStore reads in hot paths
     @Volatile
     private var cachedPersistentQueue = true
+
+    /** Set when closing the app stops the music, so it can go on at the next start. */
+    private var wasPlayingWhenClosed = false
     @Volatile
     private var cachedAutoplay = true
     @Volatile
@@ -1155,6 +1175,11 @@ class MusicService :
 
                         if (playerState.currentMediaItemIndex < player.mediaItemCount) {
                             player.seekTo(playerState.currentMediaItemIndex, playerState.currentPosition)
+
+                            val wantsResume = playerState.playWhenReady && startupPrefs?.get(ResumeOnOpenKey) == true
+                            if (wantsResume && isAppOnScreen()) {
+                                player.play()
+                            }
                         }
                     }
                 }.onFailure { error ->
@@ -1214,11 +1239,14 @@ class MusicService :
             }
         }
 
+        var beatSink: BeatTrackingAudioSink? = null
         val player =
             ExoPlayer
                 .Builder(this)
                 .setMediaSourceFactory(createMediaSourceFactory())
-                .setRenderersFactory(createRenderersFactory(normalizationProcessor, eqProcessor, silenceProcessor, useAudioTrackPlaybackParams))
+                .setRenderersFactory(
+                    createRenderersFactory(normalizationProcessor, eqProcessor, silenceProcessor, useAudioTrackPlaybackParams) { beatSink = it },
+                )
                 .setLoadControl(
                     // Start playback once ~750ms is buffered (media3's default is 1000ms) so first
                     // audio is audible a touch sooner. min/max/after-rebuffer match the media3 1.x
@@ -1244,6 +1272,7 @@ class MusicService :
 
         playerNormalizationProcessors[player] = normalizationProcessor
         playerSilenceProcessors[player] = silenceProcessor
+        playerBeatSinks[player] = WeakReference(beatSink)
 
         if (prefs != null) {
             val offload = prefs[AudioOffload] ?: false
@@ -2636,6 +2665,10 @@ class MusicService :
                 saveEpisodePosition(currentMetadata.id, player.currentPosition)
                 previousEpisodePosition = player.currentPosition
             }
+            // The regular save is up to 15 seconds behind, and a pause must not be forgotten.
+            if (cachedPersistentQueue && !isSilenceSkipping) {
+                saveQueueToDisk()
+            }
         }
 
         if (playWhenReady) {
@@ -2968,6 +3001,9 @@ class MusicService :
 
             !isNetworkConnected.value -> {
                 Timber.tag(TAG).d("No internet connection, waiting for connection")
+                if (OfflineMode.isOn.value && !waitingForNetworkConnection.value) {
+                    Toast.makeText(this, R.string.error_offline_mode, Toast.LENGTH_SHORT).show()
+                }
                 waitOnNetworkError()
                 return
             }
@@ -3430,6 +3466,14 @@ class MusicService :
                     return@Factory dataSpec
                 }
 
+                if (OfflineMode.isOn.value) {
+                    throw PlaybackException(
+                        getString(R.string.error_offline_mode),
+                        null,
+                        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                    )
+                }
+
                 songUrlCache[mediaId]?.takeIf { it.second > System.currentTimeMillis() }?.let {
                     recoverSongDeduped(mediaId)
                     return@Factory dataSpec.withUri(it.first.toUri())
@@ -3549,6 +3593,7 @@ class MusicService :
         eqProcessor: CustomEqualizerAudioProcessor,
         silenceProcessor: SilenceDetectorAudioProcessor,
         useAudioTrackPlaybackParams: Boolean,
+        onBeatSinkCreated: (BeatTrackingAudioSink) -> Unit,
     ) = object : DefaultRenderersFactory(this) {
         override fun buildAudioRenderers(
             context: Context,
@@ -3598,7 +3643,7 @@ class MusicService :
             context: Context,
             enableFloatOutput: Boolean,
             enableAudioTrackPlaybackParams: Boolean,
-        ) = DefaultAudioSink
+        ): AudioSink = DefaultAudioSink
             .Builder(this@MusicService)
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioTrackPlaybackParams(useAudioTrackPlaybackParams)
@@ -3613,6 +3658,8 @@ class MusicService :
                     SonicAudioProcessor(),
                 ),
             ).build()
+            .let { BeatTrackingAudioSink(it) { isBeatTracked } }
+            .also(onBeatSinkCreated)
     }
 
     override fun onPlaybackStatsReady(
@@ -3710,6 +3757,13 @@ class MusicService :
         }
     }
 
+    /** False when a headset, a car or the system started the service without the app. */
+    private fun isAppOnScreen(): Boolean {
+        val state = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(state)
+        return state.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+    }
+
     private fun saveQueueToDisk() {
         if (player.mediaItemCount == 0) {
             Timber.tag(TAG).d("Skipping queue save - no media items")
@@ -3735,7 +3789,7 @@ class MusicService :
 
             val persistPlayerState =
                 PersistPlayerState(
-                    playWhenReady = player.playWhenReady,
+                    playWhenReady = player.playWhenReady || wasPlayingWhenClosed,
                     repeatMode = player.repeatMode,
                     shuffleModeEnabled = player.shuffleModeEnabled,
                     volume = playerVolume.value,
@@ -3930,6 +3984,7 @@ class MusicService :
                 stopSelf()
                 return
             }
+            wasPlayingWhenClosed = player.playWhenReady
             // Remote playback (Cast) is independent of the local ExoPlayer; ending the session
             // is required or audio keeps playing on the Cast device.
             runCatching {

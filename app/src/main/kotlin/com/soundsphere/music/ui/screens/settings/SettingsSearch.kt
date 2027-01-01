@@ -130,6 +130,7 @@ internal val settingsPages =
                     R.string.stop_music_on_task_clear,
                     R.string.pause_music_when_media_is_muted,
                     R.string.resume_on_bluetooth_connect,
+                    R.string.resume_on_open,
                     R.string.keep_screen_on_when_player_is_expanded,
                 ),
         ),
@@ -142,6 +143,7 @@ internal val settingsPages =
             route = "settings/content",
             entries =
                 listOf(
+                    R.string.offline_mode,
                     R.string.content_language,
                     R.string.content_country,
                     R.string.app_language,

@@ -11,6 +11,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 
 /**
@@ -22,19 +23,20 @@ class NetworkConnectivityObserver(context: Context) {
         context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
 
     private val _networkStatus = Channel<Boolean>(Channel.CONFLATED)
-    val networkStatus = _networkStatus.receiveAsFlow()
+    val networkStatus =
+        _networkStatus.receiveAsFlow().combine(OfflineMode.isOn) { connected, offline -> connected && !offline }
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            _networkStatus.trySend(isCurrentlyConnected())
+            _networkStatus.trySend(hasInternet())
         }
 
         override fun onLost(network: Network) {
-            _networkStatus.trySend(isCurrentlyConnected())
+            _networkStatus.trySend(hasInternet())
         }
 
         override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
-            _networkStatus.trySend(isCurrentlyConnected())
+            _networkStatus.trySend(hasInternet())
         }
     }
 
@@ -52,7 +54,7 @@ class NetworkConnectivityObserver(context: Context) {
         }
         
         // Send initial state
-        val isInitiallyConnected = isCurrentlyConnected()
+        val isInitiallyConnected = hasInternet()
         _networkStatus.trySend(isInitiallyConnected)
     }
 
@@ -61,9 +63,11 @@ class NetworkConnectivityObserver(context: Context) {
     }
     
     /**
-     * Check current connectivity state synchronously
+     * Check current connectivity state synchronously. Offline mode counts as no connection.
      */
-    fun isCurrentlyConnected(): Boolean {
+    fun isCurrentlyConnected(): Boolean = !OfflineMode.isOn.value && hasInternet()
+
+    private fun hasInternet(): Boolean {
         return try {
             val activeNetwork = connectivityManager.activeNetwork
             val networkCapabilities = connectivityManager.getNetworkCapabilities(activeNetwork)

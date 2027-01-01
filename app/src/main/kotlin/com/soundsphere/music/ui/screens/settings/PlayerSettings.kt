@@ -40,6 +40,7 @@ import com.soundsphere.music.LocalPlayerAwareWindowInsets
 import com.soundsphere.music.LocalSyncRepository
 import com.soundsphere.music.R
 import com.soundsphere.music.constants.AudioNormalizationKey
+import com.soundsphere.music.constants.ResumeOnOpenKey
 import com.soundsphere.music.data.PAYMENTS_ENABLED
 import com.soundsphere.music.constants.AudioOffload
 import com.soundsphere.music.constants.AudioTrackPlaybackParamsKey
@@ -119,6 +120,10 @@ fun PlayerSettings(
     val (persistentQueue, onPersistentQueueChange) = rememberPreference(
         PersistentQueueKey,
         defaultValue = true
+    )
+    val (resumeOnOpen, onResumeOnOpenChange) = rememberPreference(
+        ResumeOnOpenKey,
+        defaultValue = false
     )
     val (skipSilence, onSkipSilenceChange) = rememberPreference(
         SkipSilenceKey,
@@ -778,6 +783,28 @@ fun PlayerSettings(
                         )
                     },
                     onClick = { onPersistentQueueChange(!persistentQueue) }
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.play),
+                    title = { Text(stringResource(R.string.resume_on_open)) },
+                    description = { Text(stringResource(R.string.resume_on_open_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = resumeOnOpen,
+                            enabled = persistentQueue,
+                            onCheckedChange = onResumeOnOpenChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (resumeOnOpen) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onResumeOnOpenChange(!resumeOnOpen) }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.playlist_add),

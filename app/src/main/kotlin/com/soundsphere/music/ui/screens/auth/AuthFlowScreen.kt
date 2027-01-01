@@ -5,6 +5,12 @@
 
 package com.soundsphere.music.ui.screens.auth
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,58 +58,70 @@ fun AuthFlowScreen(authViewModel: AuthViewModel) {
         }
     }
 
-    when (val current = route) {
-        is AuthRoute.Splash ->
-            AuthSplashScreen(
-                onFinished = { route = AuthRoute.Login },
-            )
+    // The backdrop stays while the screens in front of it change.
+    BrandBackdrop {
+        AnimatedContent(
+            targetState = route,
+            transitionSpec = {
+                (fadeIn(tween(450, delayMillis = 120)) + slideInVertically(tween(550)) { it / 12 })
+                    .togetherWith(fadeOut(tween(200)))
+            },
+            label = "authRoute",
+        ) { current ->
+            when (current) {
+                is AuthRoute.Splash ->
+                    AuthSplashScreen(
+                        onFinished = { route = AuthRoute.Login },
+                    )
 
-        is AuthRoute.Login ->
-            AuthLoginScreen(
-                isLoading = uiState.isLoading,
-                error = uiState.error,
-                onLogin = { email, password -> authViewModel.login(email, password) },
-                onCreateAccount = { route = AuthRoute.Register },
-                onForgotPassword = { route = AuthRoute.Forgot },
-            )
+                is AuthRoute.Login ->
+                    AuthLoginScreen(
+                        isLoading = uiState.isLoading,
+                        error = uiState.error,
+                        onLogin = { email, password -> authViewModel.login(email, password) },
+                        onCreateAccount = { route = AuthRoute.Register },
+                        onForgotPassword = { route = AuthRoute.Forgot },
+                    )
 
-        is AuthRoute.Register ->
-            AuthRegisterScreen(
-                isLoading = uiState.isLoading,
-                error = uiState.error,
-                onRegister = { username, email, password ->
-                    authViewModel.register(username, email, password)
-                },
-                onLogin = { route = AuthRoute.Login },
-            )
+                is AuthRoute.Register ->
+                    AuthRegisterScreen(
+                        isLoading = uiState.isLoading,
+                        error = uiState.error,
+                        onRegister = { username, email, password ->
+                            authViewModel.register(username, email, password)
+                        },
+                        onLogin = { route = AuthRoute.Login },
+                    )
 
-        is AuthRoute.Otp ->
-            AuthOtpScreen(
-                email = current.email,
-                isLoading = uiState.isLoading,
-                error = uiState.error,
-                onVerify = { otp -> authViewModel.verify(current.email, otp) },
-                onResend = { authViewModel.resendOtp(current.email) },
-                onBack = { route = AuthRoute.Login },
-            )
+                is AuthRoute.Otp ->
+                    AuthOtpScreen(
+                        email = current.email,
+                        isLoading = uiState.isLoading,
+                        error = uiState.error,
+                        onVerify = { otp -> authViewModel.verify(current.email, otp) },
+                        onResend = { authViewModel.resendOtp(current.email) },
+                        onBack = { route = AuthRoute.Login },
+                    )
 
-        is AuthRoute.Forgot ->
-            AuthForgotPasswordScreen(
-                isLoading = uiState.isLoading,
-                error = uiState.error,
-                onSend = { email -> authViewModel.forgotPassword(email) },
-                onBack = { route = AuthRoute.Login },
-            )
+                is AuthRoute.Forgot ->
+                    AuthForgotPasswordScreen(
+                        isLoading = uiState.isLoading,
+                        error = uiState.error,
+                        onSend = { email -> authViewModel.forgotPassword(email) },
+                        onBack = { route = AuthRoute.Login },
+                    )
 
-        is AuthRoute.Reset ->
-            AuthResetPasswordScreen(
-                email = current.email,
-                isLoading = uiState.isLoading,
-                error = uiState.error,
-                onReset = { otp, newPassword ->
-                    authViewModel.resetPassword(current.email, otp, newPassword)
-                },
-                onBack = { route = AuthRoute.Forgot },
-            )
+                is AuthRoute.Reset ->
+                    AuthResetPasswordScreen(
+                        email = current.email,
+                        isLoading = uiState.isLoading,
+                        error = uiState.error,
+                        onReset = { otp, newPassword ->
+                            authViewModel.resetPassword(current.email, otp, newPassword)
+                        },
+                        onBack = { route = AuthRoute.Forgot },
+                    )
+            }
+        }
     }
 }

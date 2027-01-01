@@ -101,6 +101,7 @@ import com.soundsphere.music.constants.SwipeSensitivityKey
 import com.soundsphere.music.constants.SwipeThumbnailKey
 import com.soundsphere.music.constants.SwipeToRemoveSongKey
 import com.soundsphere.music.constants.SwipeToSongKey
+import com.soundsphere.music.constants.ShowMascotKey
 import com.soundsphere.music.constants.UseNewMiniPlayerDesignKey
 import com.soundsphere.music.constants.UseNewPlayerDesignKey
 import com.soundsphere.music.ui.component.DefaultDialog
@@ -184,6 +185,7 @@ fun AppearanceSettings(
             UseNewMiniPlayerDesignKey,
             defaultValue = true,
         )
+    val (showMascot, onShowMascotChange) = rememberPreference(ShowMascotKey, defaultValue = true)
     val (hidePlayerThumbnail, onHidePlayerThumbnailChange) =
         rememberPreference(
             HidePlayerThumbnailKey,
@@ -1144,6 +1146,27 @@ fun AppearanceSettings(
                                 )
                             },
                             onClick = { if (useNewMiniPlayerDesign) showMiniPlayerBackgroundDialog = true },
+                        ),
+                    )
+                    add(
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.person),
+                            title = { Text(stringResource(R.string.show_mascot)) },
+                            description = { Text(stringResource(R.string.show_mascot_desc)) },
+                            trailingContent = {
+                                Switch(
+                                    checked = showMascot,
+                                    onCheckedChange = onShowMascotChange,
+                                    thumbContent = {
+                                        Icon(
+                                            painter = painterResource(if (showMascot) R.drawable.check else R.drawable.close),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
+                                )
+                            },
+                            onClick = { onShowMascotChange(!showMascot) },
                         ),
                     )
                 },

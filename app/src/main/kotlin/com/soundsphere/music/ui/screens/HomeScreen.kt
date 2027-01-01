@@ -14,6 +14,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -124,6 +128,7 @@ import com.soundsphere.music.constants.HiddenHomeSectionsKey
 import com.soundsphere.music.constants.InnerTubeCookieKey
 import com.soundsphere.music.constants.ListItemHeight
 import com.soundsphere.music.constants.ListThumbnailSize
+import com.soundsphere.music.constants.OfflineModeKey
 import com.soundsphere.music.constants.RandomizeHomeOrderKey
 import com.soundsphere.music.constants.SmallGridThumbnailHeight
 import com.soundsphere.music.ui.theme.thumbnailCornerRadius
@@ -750,6 +755,7 @@ fun HomeScreen(
     val accountPlaylists by viewModel.accountPlaylists.collectAsStateWithLifecycle()
     val homePage by viewModel.homePage.collectAsStateWithLifecycle()
     val explorePage by viewModel.explorePage.collectAsStateWithLifecycle()
+    val (offlineMode, onOfflineModeChange) = rememberPreference(OfflineModeKey, defaultValue = false)
     val dailyDiscover by viewModel.dailyDiscover.collectAsStateWithLifecycle()
     val communityPlaylists by viewModel.communityPlaylists.collectAsStateWithLifecycle()
 
@@ -1322,6 +1328,15 @@ fun HomeScreen(
                 state = lazylistState,
                 contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
             ) {
+                if (offlineMode) {
+                    item(key = "offline_mode") {
+                        OfflineModeNotice(
+                            onTurnOff = { onOfflineModeChange(false) },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+                }
+
                 item {
                     ChipsRow(
                         chips = homePage?.chips?.map { it to it.title } ?: emptyList(),
@@ -2750,7 +2765,7 @@ fun HomeScreen(
                                                 }
                                                 if (latest.trackCount > 0) {
                                                     Text(
-                                                        text = "${latest.trackCount} tracks",
+                                                        text = pluralStringResource(R.plurals.n_song, latest.trackCount, latest.trackCount),
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     )
@@ -2771,10 +2786,8 @@ fun HomeScreen(
                             if (feedReleases.size > 1) {
                                 item(key = "feed_releases_row") {
                                     LazyRow(
-                                        contentPadding =
-                                            WindowInsets.systemBars
-                                                .only(WindowInsetsSides.Horizontal)
-                                                .asPaddingValues(),
+                                        modifier = Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)),
+                                        contentPadding = PaddingValues(horizontal = 12.dp),
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
                                         items(feedReleases.drop(1).take(10), key = { "${it.source}:${it.sourceId}" }) { release ->
@@ -2796,12 +2809,14 @@ fun HomeScreen(
                                                     text = release.title,
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
                                                 )
                                                 Text(
                                                     text = release.artistName,
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
                                                 )
                                             }
                                         }
@@ -3190,6 +3205,44 @@ private fun ReleaseArtwork(
                 contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator(color = Color.White, modifier = Modifier.size(32.dp))
+            }
+        }
+    }
+}
+
+/** Tells why Home is empty or old while offline mode is on, with a quick way out. */
+@Composable
+private fun OfflineModeNotice(
+    onTurnOff: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 16.dp, end = 4.dp),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.offline),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text = stringResource(R.string.offline_mode_is_on),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .padding(horizontal = 12.dp),
+            )
+            TextButton(onClick = onTurnOff) {
+                Text(stringResource(R.string.turn_off))
             }
         }
     }

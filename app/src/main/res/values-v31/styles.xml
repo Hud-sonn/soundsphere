@@ -3,9 +3,9 @@
     <!-- Widget Theme for Android 12+ with Dynamic Colors -->
     <style name="Theme.Widget.Soundsphere" parent="@android:style/Theme.DeviceDefault.DayNight" />
 
-    <!-- Android 12+ system splash: dark background + S mark, no white flash -->
+    <!-- Android 12+ system splash: the animated welcome's blue, so one runs into the other -->
     <style name="Theme.Soundsphere.Starting" parent="Theme.Soundsphere">
-        <item name="android:windowSplashScreenBackground">#0a0908</item>
+        <item name="android:windowSplashScreenBackground">#06233e</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/soundsphere_foreground_mark</item>
         <item name="android:windowSplashScreenAnimationDuration">500</item>
     </style>

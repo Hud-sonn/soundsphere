@@ -76,6 +76,7 @@ import com.soundsphere.music.constants.HideVideoSongsKey
 import com.soundsphere.music.constants.HideYoutubeShortsKey
 import com.soundsphere.music.constants.LanguageCodeToName
 import com.soundsphere.music.constants.LyricsProviderOrderKey
+import com.soundsphere.music.constants.OfflineModeKey
 import com.soundsphere.music.constants.ProxyEnabledKey
 import com.soundsphere.music.constants.ProxyPasswordKey
 import com.soundsphere.music.constants.ProxyTypeKey
@@ -119,6 +120,7 @@ fun ContentSettings(
 
     val (contentLanguage, onContentLanguageChange) = rememberPreference(key = ContentLanguageKey, defaultValue = "system")
     val (contentCountry, onContentCountryChange) = rememberPreference(key = ContentCountryKey, defaultValue = "system")
+    val (offlineMode, onOfflineModeChange) = rememberPreference(key = OfflineModeKey, defaultValue = false)
     val (hideExplicit, onHideExplicitChange) = rememberPreference(key = HideExplicitKey, defaultValue = false)
     val (hideVideoSongs, onHideVideoSongsChange) = rememberPreference(key = HideVideoSongsKey, defaultValue = false)
     val (hideYoutubeShorts, onHideYoutubeShortsChange) = rememberPreference(key = HideYoutubeShortsKey, defaultValue = false)
@@ -797,6 +799,27 @@ fun ContentSettings(
         Material3SettingsGroup(
             title = stringResource(R.string.general),
             items = listOf(
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.offline),
+                    title = { Text(stringResource(R.string.offline_mode)) },
+                    description = { Text(stringResource(R.string.offline_mode_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = offlineMode,
+                            onCheckedChange = onOfflineModeChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (offlineMode) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onOfflineModeChange(!offlineMode) }
+                ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.language),
                     title = { Text(stringResource(R.string.content_language)) },

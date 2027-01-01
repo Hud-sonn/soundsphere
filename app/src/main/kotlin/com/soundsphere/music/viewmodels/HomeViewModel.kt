@@ -48,6 +48,7 @@ import com.soundsphere.music.extensions.toEnum
 import com.soundsphere.music.models.SimilarRecommendation
 import com.soundsphere.music.ui.screens.wrapped.WrappedAudioService
 import com.soundsphere.music.ui.screens.wrapped.WrappedManager
+import com.soundsphere.music.utils.OfflineMode
 import com.soundsphere.music.utils.SyncUtils
 import com.soundsphere.music.utils.dataStore
 import com.soundsphere.music.utils.safeDataStoreEdit
@@ -61,6 +62,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -775,6 +778,10 @@ class HomeViewModel @Inject constructor(
         // Run sync in separate coroutine with cooldown to avoid blocking UI
         viewModelScope.launch(Dispatchers.IO) {
             syncUtils.tryAutoSync()
+        }
+
+        viewModelScope.launch {
+            OfflineMode.isOn.drop(1).filter { offline -> !offline }.collect { refresh() }
         }
 
         // One-time backfill of pre-fix follows (artist-screen subscribes that

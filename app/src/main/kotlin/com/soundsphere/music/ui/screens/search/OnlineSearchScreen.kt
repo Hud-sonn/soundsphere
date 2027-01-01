@@ -5,10 +5,13 @@
 
 package com.soundsphere.music.ui.screens.search
 
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,11 +24,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -77,6 +83,7 @@ import com.soundsphere.music.ui.menu.YouTubeArtistMenu
 import com.soundsphere.music.ui.menu.YouTubePlaylistMenu
 import com.soundsphere.music.ui.menu.YouTubeSongMenu
 import com.soundsphere.music.utils.rememberPreference
+import com.soundsphere.music.ui.screens.CHARTS_BROWSE_ID
 import com.soundsphere.music.viewmodels.OnlineSearchSuggestionViewModel
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.collectLatest
@@ -132,6 +139,22 @@ fun OnlineSearchScreen(
                 .fillMaxSize()
                 .background(screenBackgroundColor(pureBlack)),
     ) {
+        if (query.isEmpty()) {
+            item(key = "browse_shortcuts") {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    BrowseShortcut(R.drawable.trending_up, R.string.charts) {
+                        navController.navigate("youtube_browse/$CHARTS_BROWSE_ID")
+                    }
+                    BrowseShortcut(R.drawable.library_music, R.string.mood_and_genres) {
+                        navController.navigate("mood_and_genres")
+                    }
+                }
+            }
+        }
+
         // Show parsed URL item at the top if present
         if (viewState.isUrlQuery && viewState.parsedUrlItem != null) {
             item(key = "parsed_url_header") {
@@ -696,4 +719,23 @@ fun SuggestionItem(
             )
         }
     }
+}
+
+@Composable
+private fun BrowseShortcut(
+    @DrawableRes icon: Int,
+    @StringRes title: Int,
+    onClick: () -> Unit,
+) {
+    AssistChip(
+        onClick = onClick,
+        label = { Text(stringResource(title)) },
+        leadingIcon = {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = null,
+                modifier = Modifier.size(AssistChipDefaults.IconSize),
+            )
+        },
+    )
 }

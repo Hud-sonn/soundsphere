@@ -5,7 +5,6 @@
 
 package com.soundsphere.music.ui.screens.auth
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,10 +39,10 @@ fun AuthForgotPasswordScreen(
     onBack: () -> Unit,
 ) {
     var email by remember { mutableStateOf("") }
-    val c = rememberEarthyAuthColors()
+    val c = OceanAuthColors
 
     Box(
-        modifier = Modifier.fillMaxSize().background(c.background),
+        modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
         Column(
