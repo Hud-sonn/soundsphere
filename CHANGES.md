@@ -9,6 +9,9 @@ recorded here before the task is marked done — a short, concrete bullet
 with the area, what changed, and push status (`pushed` / `local`).
 Newest date block goes on top.
 
+### 2027-01-01 — website: chibi review page (pushed)
+- `feat(website): chibi review page` (pushed) — `soundsphere.name.ng/chibis/` shows six 3D designs for the mascot with a dance and side views. People mark each one Keep, Change or Drop and copy their answers. Nothing in the app changed.
+
 ### 2027-01-01 — v1.2.6: mascot, animated welcome and AI playlist fixes (pushed)
 - `feat(player): mascot` (pushed) — a small listener with headphones stands on the mini-player. It dances to the real beat of the song with eight moves that change every eight beats, holds a spinning record while a song loads, and sleeps when music is paused. New switch in Settings > Appearance > Mini-player, on by default (`Mascot`, `BeatTracker`, `BeatTrackingAudioSink`). It never takes touches, and the beat is only worked out while it is on screen.
 - `feat(auth): animated welcome` (pushed) — the splash and all sign-in screens now look like the README banner: deep blue with rolling waves, music bars, rings around the floating logo and a shimmering name. The mascot dances on the splash and while Home loads after signing in. They use the real logo instead of an old drawing, screens glide from one to the next, and the system splash has the same blue. Everything stands still when animations are off on the phone (`BrandBackdrop`, `SoundsphereSplash`).

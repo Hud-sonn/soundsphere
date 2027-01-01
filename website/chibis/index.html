@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<base href="/chibis/">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="/favicon.png">
+<meta property="og:title" content="Pick the Soundsphere chibis">
+<meta property="og:description" content="Six designs for the dancing character in the app.">
+<meta property="og:image" content="https://soundsphere.name.ng/chibis/lineup.jpg">
+<title>Soundsphere chibis</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@500;700&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;color-scheme:light;background:#ffe9d6;color:#1b2430;font:500 17px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Baloo 2",Nunito,sans-serif;font-weight:800;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,5vw,52px)}
+h2{font-size:clamp(32px,4vw,46px)}
+p{margin:10px 0 0;max-width:62ch}
+img,video{display:block;width:100%;height:auto}
+.in{max-width:1240px;margin:auto;padding:clamp(24px,4vw,52px) max(4vw,16px)}
+header .in{padding-bottom:24px}
+header img{margin:auto}
+section .in{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,4vw,56px);align-items:center}
+video{border-radius:28px;aspect-ratio:6/7;object-fit:cover}
+.sides{border-radius:20px;margin-top:18px}
+.kind{font-weight:700;margin-top:4px}
+fieldset{border:0;padding:0;margin:20px 0 0;display:flex;flex-wrap:wrap;gap:8px}
+legend{padding:0;font-weight:700;margin-bottom:8px}
+label.pick{position:relative}
+label.pick input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+label.pick span{display:block;padding:10px 20px;border-radius:99px;background:#fff;font-weight:700;min-height:44px}
+label.pick input:checked+span{background:#1b2430;color:#fff}
+label.pick input:focus-visible+span,button:focus-visible,textarea:focus-visible{outline:3px solid #1f4f8f;outline-offset:2px}
+textarea{width:100%;margin-top:10px;border:0;border-radius:16px;padding:12px 16px;font:500 16px/1.4 Nunito,sans-serif;background:#fff;color:#1b2430;min-height:52px;resize:vertical}
+textarea::placeholder{color:#5b6472}
+footer{background:#1b2430;color:#fff}
+button{margin-top:18px;border:0;border-radius:99px;background:#ff6b57;color:#1b2430;font:700 17px Nunito,sans-serif;padding:13px 26px;min-height:48px;cursor:pointer}
+#said{margin-left:12px}
+@media(max-width:640px){section .in{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header>
+<div class="in"><h1>Pick the Soundsphere chibis</h1>
+<p>Six designs for the dancing character in the app. The names are suggestions. Mark each one, add a note if something should change, then copy your answers at the bottom.</p></div>
+<img src="lineup.jpg" alt="All six chibis standing in a row" width="2200" height="600">
+</header>
+<main id="cast"></main>
+<footer><div class="in"><h2>Send your answers</h2>
+<p>Your choices stay on this device only. Copy them and paste them in the chat.</p>
+<button id="copy" type="button">Copy my answers</button><span id="said" role="status"></span>
+<textarea id="out" readonly hidden aria-label="Your answers"></textarea></div></footer>
+<script>
+{
+const cast=[
+['sonny','Sonny','The mascot we have now, in 3D','Navy hair with the little curl, teal hoodie with the S, coral headphones. Stays the default.','#bfeff0'],
+['amara','Amara','Afrobeats','Afro puffs over braided rows, gold hoops, beads, a wax print skirt and a talking drum.','#ffd58a'],
+['riff','Riff','Rock','Red spikes, leather jacket, ripped jeans, heavy boots and an electric guitar.','#f7b5a8'],
+['mochi','Mochi','Lo-fi','Half asleep in a big sweater and bunny slippers, with glowing cat-ear headphones and a warm mug.','#dccbfa'],
+['kobi','Kobi','Hip-hop','Locs with gold cuffs, bucket hat, orange puffer vest, a gold music note chain and a boombox.','#bfe3c6'],
+['bleep','Bleep','Electronic','A small robot with a screen for a face and sound bars that move on its chest.','#bfd0ff']];
+const key='chibi-review',still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let saved={};try{saved=JSON.parse(localStorage.getItem(key))||{}}catch{}
+document.getElementById('cast').innerHTML=cast.map(([id,name,kind,text,bg])=>`<section style="background:${bg}"><div class="in">
+<video id="v-${id}" src="${id}.mp4" poster="${id}.jpg" muted loop playsinline ${still?'controls':'autoplay'} aria-label="${name} dancing"></video>
+<div><h2>${name}</h2><p class="kind">${kind}</p><p>${text}</p>
+<img class="sides" src="${id}-sides.jpg" alt="${name} from the front, side and back" width="1500" height="640">
+<fieldset><legend>What do you think of ${name}?</legend>${['Keep','Change','Drop'].map(c=>`<label class="pick"><input type="radio" name="${id}" id="${id}-${c}" value="${c}"><span>${c}</span></label>`).join('')}</fieldset>
+<textarea id="${id}-note" rows="1" placeholder="Note, for example a different colour or name" aria-label="Note about ${name}"></textarea></div></div></section>`).join('');
+for(const [id] of cast){const s=saved[id]||{};const r=document.getElementById(id+'-'+s.pick);if(r)r.checked=true;document.getElementById(id+'-note').value=s.note||''}
+const read=()=>Object.fromEntries(cast.map(([id])=>[id,{pick:document.querySelector(`input[name=${id}]:checked`)?.value||'',note:document.getElementById(id+'-note').value.trim()}]));
+document.addEventListener('input',()=>{try{localStorage.setItem(key,JSON.stringify(read()))}catch{}});
+document.getElementById('copy').onclick=async()=>{
+const a=read(),t=cast.map(([id,name])=>`${name}: ${a[id].pick||'no answer'}${a[id].note?' - '+a[id].note:''}`).join('\n'),said=document.getElementById('said'),out=document.getElementById('out');
+try{await navigator.clipboard.writeText(t);said.textContent='Copied'}catch{out.hidden=false;out.rows=6;out.value=t;out.select();said.textContent='Copy the text below'}};
+const see=new IntersectionObserver(es=>es.forEach(e=>{if(!still)e.isIntersecting?e.target.play().catch(()=>{}):e.target.pause()}));
+document.querySelectorAll('video').forEach(v=>see.observe(v));
+}
+</script>
+</body>
+</html>
